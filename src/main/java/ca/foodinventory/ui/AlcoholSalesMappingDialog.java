@@ -56,12 +56,24 @@ public class AlcoholSalesMappingDialog extends Dialog<AlcoholSalesMapping> {
         this(existingMapping, null);
     }
 
+    public AlcoholSalesMappingDialog(AlcoholSalesMapping sourceMapping, boolean addIngredient) {
+        this(addIngredient ? null : sourceMapping, null);
+        if (sourceMapping != null) {
+            posSkuField.setText(sourceMapping.getPosSku());
+            posItemNameField.setText(sourceMapping.getPosItemName());
+            posSkuField.setDisable(true);
+            posItemNameField.setDisable(true);
+            posMenuItemComboBox.setDisable(true);
+            setTitle(addIngredient ? "Add Ingredient to Sold Item" : "Edit Beverage Ingredient");
+        }
+    }
+
     public AlcoholSalesMappingDialog(AlcoholSalesMapping existingMapping, NewPosMenuItem newPosItem) {
         this.existingMapping = existingMapping;
         this.newPosItem = newPosItem;
 
         setTitle(existingMapping == null ? "Add Alcohol Sales Mapping" : "Edit Alcohol Sales Mapping");
-        setHeaderText("Map a POS item to the alcohol inventory product it consumes.\n"
+        setHeaderText("Add one inventory ingredient used by this sold item.\n"
                 + "Maintain POS items in Administration > POS Catalog / PLUs.");
 
         buildDialog();
@@ -93,6 +105,7 @@ public class AlcoholSalesMappingDialog extends Dialog<AlcoholSalesMapping> {
         posItemNameField.setPromptText("POS item name");
         posMenuItemComboBox.setPrefWidth(440);
         reportingCategoryBox.getItems().addAll(ALCOHOL_CATEGORIES);
+        reportingCategoryBox.setDisable(true);
         productComboBox.setPrefWidth(440);
         quantityPerSaleField.setPromptText("Example: 20");
         unitBox.getItems().addAll(USAGE_UNITS);
@@ -111,9 +124,9 @@ public class AlcoholSalesMappingDialog extends Dialog<AlcoholSalesMapping> {
         } else {
             grid.addRow(row++, new Label("New POS Item:"), new Label(newPosItem.name()));
         }
-        grid.addRow(row++, new Label("Category:"), reportingCategoryBox);
         grid.addRow(row++, new Label("Inventory Product:"), productComboBox);
-        grid.addRow(row++, new Label("Qty Used Per Sale:"), quantityPerSaleField);
+        grid.addRow(row++, new Label("Product Category:"), reportingCategoryBox);
+        grid.addRow(row++, new Label("Amount Used Per Sale:"), quantityPerSaleField);
         grid.addRow(row++, new Label("Usage Unit:"), unitBox);
         grid.addRow(row, new Label("Status:"), activeCheckBox);
 
@@ -211,7 +224,6 @@ public class AlcoholSalesMappingDialog extends Dialog<AlcoholSalesMapping> {
         posSkuField.setText(existingMapping.getPosSku());
         posItemNameField.setText(existingMapping.getPosItemName());
         selectPosMenuItem(existingMapping.getPosSku());
-        reportingCategoryBox.setValue(existingMapping.getReportingCategory());
         selectProduct(existingMapping.getProductId());
         quantityPerSaleField.setText(formatNumber(existingMapping.getQuantityPerSale()));
         unitBox.setValue(existingMapping.getUnit());
@@ -264,7 +276,7 @@ public class AlcoholSalesMappingDialog extends Dialog<AlcoholSalesMapping> {
             return false;
         }
 
-        if (quantity <= 0) {
+        if (!Double.isFinite(quantity) || quantity <= 0) {
             showValidationError("Quantity used per sale must be greater than zero.");
             return false;
         }
@@ -285,7 +297,7 @@ public class AlcoholSalesMappingDialog extends Dialog<AlcoholSalesMapping> {
 
         mapping.setPosSku(posSkuField.getText().trim());
         mapping.setPosItemName(blankToNull(posItemNameField.getText()));
-        mapping.setReportingCategory(reportingCategoryBox.getValue());
+        mapping.setReportingCategory(product.getReportingCategory());
         mapping.setProductId(product.getId());
         mapping.setProductSku(product.getSku());
         mapping.setProductDescription(product.getDescription());

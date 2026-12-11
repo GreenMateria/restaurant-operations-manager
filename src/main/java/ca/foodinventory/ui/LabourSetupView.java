@@ -213,8 +213,11 @@ public class LabourSetupView extends BorderPane {
         TableColumn<LabourEmployee, String> nameCol = new TableColumn<>("Employee");
         nameCol.setCellValueFactory(new PropertyValueFactory<>("name"));
 
-        TableColumn<LabourEmployee, String> positionCol = new TableColumn<>("Position");
+        TableColumn<LabourEmployee, String> positionCol = new TableColumn<>("Primary Position");
         positionCol.setCellValueFactory(new PropertyValueFactory<>("positionName"));
+
+        TableColumn<LabourEmployee, String> secondPositionCol = new TableColumn<>("Second Position");
+        secondPositionCol.setCellValueFactory(new PropertyValueFactory<>("secondaryPositionName"));
 
         TableColumn<LabourEmployee, String> groupCol = new TableColumn<>("Group");
         groupCol.setCellValueFactory(new PropertyValueFactory<>("labourGroup"));
@@ -232,12 +235,27 @@ public class LabourSetupView extends BorderPane {
         TableColumn<LabourEmployee, Boolean> uniformCol = new TableColumn<>("Uniform Deduction");
         uniformCol.setCellValueFactory(new PropertyValueFactory<>("uniformDeductionApplicable"));
 
+        TableColumn<LabourEmployee, String> scheduleCol = new TableColumn<>("Scheduling");
+        scheduleCol.setCellValueFactory(cell -> {
+            LabourEmployee employee = cell.getValue();
+            String pattern = employee.getWeeklyAvailability();
+            long setDays = pattern == null ? 0 : pattern.chars().filter(code -> code != '?').count();
+            String summary = setDays + "/7 days set"
+                    + (employee.isCanOpen() ? " · Opens" : "")
+                    + (employee.isCanClose() ? " · Closes" : "")
+                    + (employee.isSplitShiftEligible() ? " · Split" : "")
+                    + (employee.isPizzaSaladEligible() ? " · Pizza Salad" : "");
+            return new javafx.beans.property.SimpleStringProperty(summary);
+        });
+
         table.getColumns().setAll(
                 nameCol,
                 positionCol,
+                secondPositionCol,
                 groupCol,
                 wageCol,
                 effectiveDateCol,
+                scheduleCol,
                 tipCol,
                 uniformCol
         );
@@ -414,6 +432,12 @@ public class LabourSetupView extends BorderPane {
                                 .findFirst()
                                 .ifPresent(positions::add)
                 );
+        if (employee.getSecondaryPositionId() != null && positions.stream()
+                .noneMatch(position -> position.getId() == employee.getSecondaryPositionId())) {
+            currentPositions().stream()
+                    .filter(position -> position.getId() == employee.getSecondaryPositionId())
+                    .findFirst().ifPresent(positions::add);
+        }
         LabourEmployeeDialog dialog = new LabourEmployeeDialog(employee, positions);
         Optional<LabourEmployee> result = dialog.showAndWait();
         result.ifPresent(this::saveEmployee);
@@ -558,6 +582,7 @@ public class LabourSetupView extends BorderPane {
         return search == null || search.isBlank()
                 || containsIgnoreCase(employee.getName(), search)
                     || containsIgnoreCase(employee.getPositionName(), search)
+                    || containsIgnoreCase(employee.getSecondaryPositionName(), search)
                     || containsIgnoreCase(employee.getLabourGroup(), search);
     }
 

@@ -107,6 +107,12 @@ public class InventoryCountEntryView {
 
     private void refreshRows() {
         flushDraft();
+        // Keep the current entries visible if loading the replacement rows fails.
+        List<InventoryCountLine> lines = isMigratedDepartmentApiMode()
+                ? apiClient.findCountLines(count.getId())
+                : lineDao.findByCount(count.getId());
+        Map<Integer, AlcoholProductProfile> profilesByProductId = loadAlcoholProfilesIfNeeded();
+
         rowsBox.getChildren().clear();
         rowBindings.clear();
         loadedValues.clear();
@@ -115,10 +121,6 @@ public class InventoryCountEntryView {
 
         rowsBox.getChildren().add(createHeaderRow());
 
-        List<InventoryCountLine> lines = isMigratedDepartmentApiMode()
-                ? apiClient.findCountLines(count.getId())
-                : lineDao.findByCount(count.getId());
-        Map<Integer, AlcoholProductProfile> profilesByProductId = loadAlcoholProfilesIfNeeded();
         String currentSection = null;
 
         for (InventoryCountLine line : lines) {
@@ -688,15 +690,18 @@ public class InventoryCountEntryView {
         }
         if (values == null) return;
         ButtonType restore = new ButtonType("Restore Draft", ButtonBar.ButtonData.OK_DONE);
-        ButtonType discard = new ButtonType("Discard Draft", ButtonBar.ButtonData.CANCEL_CLOSE);
+        ButtonType discard = new ButtonType("Discard Draft", ButtonBar.ButtonData.OTHER);
+        ButtonType keep = new ButtonType("Keep Draft", ButtonBar.ButtonData.CANCEL_CLOSE);
         Alert prompt = new Alert(Alert.AlertType.CONFIRMATION,
                 "Unsaved quantities from this PC were found for this count. Restore them for review?",
-                restore, discard);
+                restore, discard, keep);
         prompt.setTitle("Unsaved Inventory Draft");
-        if (prompt.showAndWait().orElse(discard) != restore) {
+        ButtonType choice = prompt.showAndWait().orElse(null);
+        if (choice == discard) {
             deleteDraft();
             return;
         }
+        if (choice != restore) return;
         restoringDraft = true;
         try {
             for (RowBinding binding : rowBindings) {

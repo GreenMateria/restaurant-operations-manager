@@ -49,11 +49,11 @@ public class NewPosUsagePreviewDialog extends Dialog<Void> {
 
         int unmatched = (int) preview.rows().stream().filter(row -> !"Mapped".equals(row.status())).count();
         Label summary = new Label(preview.rows().size() + " distinct candidate items; "
-                + preview.repeatedRows() + " repeated rows, " + preview.conflictingRows() + " conflicts, "
+                + preview.repeatedRows() + " additional item rows combined, "
                 + preview.dayPartRows() + " day-part rows, " + preview.otherRows() + " other rows. "
                 + unmatched + " items need review or mapping.");
         Label caution = new Label("Read-only preview. Candidate items have a following day-part row; "
-                + "other rows and conflicting repeats are excluded from daily totals.");
+                + "repeated item rows are summed; rows with mismatched daily totals are excluded.");
         TableView<NewPosUsagePreview.Row> table = new TableView<>(FXCollections.observableArrayList(preview.rows()));
         TableColumn<NewPosUsagePreview.Row, String> name = new TableColumn<>("Item Name");
         name.setCellValueFactory(value -> new SimpleStringProperty(value.getValue().name()));

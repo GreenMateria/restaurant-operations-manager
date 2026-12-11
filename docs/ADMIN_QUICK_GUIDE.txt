@@ -2,6 +2,13 @@ STOREOPS ADMIN GUIDE
 
 Normal restaurant operations do not require deployments.
 
+PENDING v5.0.1 UPDATE
+  - Implementation and documentation are complete in source; publication is pending.
+  - Deploy API (usual update) before publishing the desktop installer.
+  - Verify Food Count Template Add and SYMPHONY Alcohol Variance in the TEST store.
+  - Run Release.ps1 with version 5.0.1 to publish the desktop update.
+  - Schema 25 is already applied; no new schema maintenance is required.
+
 DESKTOP-ONLY CHANGE
 Screens, Excel imports, printing, or desktop calculations:
   - Test the change.
@@ -23,6 +30,13 @@ New tables, columns, or constraints:
   - Deploy the matching API update in the order specified for the change.
   - Routine releases do not require schema maintenance.
   - New POS catalog schema (all stores) is a one-time schema 25 action.
+  - For employee availability/opener/closer fields, run Labour scheduling
+    profile schema (all stores) once, verify schema 27 and four columns in
+    the task output, then click Deploy API (usual update). Do not use Apply
+    reviewed infrastructure changes for this database migration.
+  - For the second employee position, split-shift and Pizza Salad flags, run
+    Labour multi-role schema (all stores) once, verify schema 28 and three
+    columns in the task output, then click Deploy API (usual update).
 
 AWS INFRASTRUCTURE CHANGE
 Database settings, network rules, monitoring, or other AWS resource configuration:

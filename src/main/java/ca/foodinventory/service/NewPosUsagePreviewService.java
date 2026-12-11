@@ -40,13 +40,14 @@ public class NewPosUsagePreviewService {
             Map<String, NewPosMenuItem> catalogByKey = new HashMap<>();
             for (NewPosMenuItem item : catalog) catalogByKey.put(NewPosNameKey.of(item.name()), item);
             Map<String, Candidate> candidates = new LinkedHashMap<>();
-            int dayParts = 0, other = 0, repeated = 0, conflicts = 0;
+            int dayParts = 0, other = 0, repeated = 0;
             for (int rowIndex = header.rowIndex() + 1; rowIndex <= sheet.getLastRowNum(); rowIndex++) {
                 Row row = sheet.getRow(rowIndex);
                 if (row == null) continue;
                 String name = formatter.formatCellValue(row.getCell(0)).trim();
                 if (name.equalsIgnoreCase("Selected Week:")) break;
-                if (name.isBlank() || name.equalsIgnoreCase("Name")) continue;
+                if (name.equalsIgnoreCase("Name")) break; // Following table is the previous-eight-weeks average.
+                if (name.isBlank()) continue;
                 if (DAY_PARTS.contains(name.toLowerCase(Locale.ROOT))) { dayParts++; continue; }
                 Row next = sheet.getRow(rowIndex + 1);
                 String nextName = next == null ? "" : formatter.formatCellValue(next.getCell(0)).trim();
@@ -54,17 +55,17 @@ public class NewPosUsagePreviewService {
                 double[] quantities = new double[7];
                 for (int day = 0; day < 7; day++) quantities[day] = number(row.getCell(header.dayColumns().get(day)), formatter);
                 double weekToDate = number(row.getCell(header.totalColumn()), formatter);
+                boolean mismatch = Math.abs(Arrays.stream(quantities).sum() - weekToDate) > 0.001;
                 String key = NewPosNameKey.of(name);
                 Candidate previous = candidates.get(key);
                 if (previous == null) {
-                    candidates.put(key, new Candidate(name, quantities, weekToDate));
+                    candidates.put(key, new Candidate(name, quantities, weekToDate, mismatch));
                 } else {
                     previous.sourceRows++;
                     repeated++;
-                    if (!Arrays.equals(previous.quantities, quantities) || previous.weekToDate != weekToDate) {
-                        if (!previous.conflict) conflicts++;
-                        previous.conflict = true;
-                    }
+                    for (int day = 0; day < 7; day++) previous.quantities[day] += quantities[day];
+                    previous.weekToDate += weekToDate;
+                    previous.mismatch |= mismatch;
                 }
             }
             double[] totals = new double[7];
@@ -73,19 +74,18 @@ public class NewPosUsagePreviewService {
                 Candidate candidate = entry.getValue();
                 double sum = Arrays.stream(candidate.quantities).sum();
                 NewPosMenuItem item = catalogByKey.get(entry.getKey());
-                String status = candidate.conflict ? "Conflicting repeated rows"
-                        : Math.abs(sum - candidate.weekToDate) > 0.001 ? "Daily/WTD mismatch"
+                String status = candidate.mismatch || Math.abs(sum - candidate.weekToDate) > 0.001 ? "Daily/WTD mismatch"
                         : item == null ? "Not in catalog"
                         : !item.active() ? "Inactive"
                         : item.productionProfileId() == 0 ? "No profile" : "Mapped";
-                if (!candidate.conflict && Math.abs(sum - candidate.weekToDate) <= 0.001) {
+                if (!candidate.mismatch && Math.abs(sum - candidate.weekToDate) <= 0.001) {
                     for (int day = 0; day < 7; day++) totals[day] += candidate.quantities[day];
                 }
                 results.add(new NewPosUsagePreview.Row(candidate.name, candidate.quantities,
                         candidate.weekToDate, candidate.sourceRows, status));
             }
             return new NewPosUsagePreview(period[0], period[1], dates, results, totals,
-                    dayParts, other, repeated, conflicts);
+                    dayParts, other, repeated, 0);
         } catch (IllegalArgumentException e) {
             throw e;
         } catch (Exception e) {
@@ -140,11 +140,12 @@ public class NewPosUsagePreviewService {
     private static class Candidate {
         final String name;
         final double[] quantities;
-        final double weekToDate;
+        double weekToDate;
         int sourceRows = 1;
-        boolean conflict;
-        Candidate(String name, double[] quantities, double weekToDate) {
+        boolean mismatch;
+        Candidate(String name, double[] quantities, double weekToDate, boolean mismatch) {
             this.name = name; this.quantities = quantities; this.weekToDate = weekToDate;
+            this.mismatch = mismatch;
         }
     }
 }

@@ -102,6 +102,9 @@ class LabourRepository {
                     le.id, le.name, le.position_id, lp.name AS position_name,
                     lp.labour_group, le.hourly_wage, le.tip_pool_eligible,
                     le.uniform_deduction_applicable, le.active,
+                    le.weekly_availability, le.evening_start, le.can_open, le.can_close,
+                    le.secondary_position_id, sp.name AS secondary_position_name,
+                    le.split_shift_eligible, le.pizza_salad_eligible,
                     (
                         SELECT MAX(effective_date)
                         FROM labour_employee_pay_rates rates
@@ -110,6 +113,7 @@ class LabourRepository {
                     ) AS pay_rate_effective_date
                 FROM labour_employees le
                 LEFT JOIN labour_positions lp ON le.position_id = lp.id
+                LEFT JOIN labour_positions sp ON le.secondary_position_id = sp.id
                 WHERE le.location_id = ?
                 ORDER BY lp.sort_order, le.name
                 """;
@@ -139,15 +143,19 @@ class LabourRepository {
                 UPDATE labour_employees
                 SET name = ?, position_id = ?, hourly_wage = ?,
                     tip_pool_eligible = ?, uniform_deduction_applicable = ?,
-                    active = ?
+                    active = ?, weekly_availability = ?, evening_start = ?,
+                    can_open = ?, can_close = ?, secondary_position_id = ?,
+                    split_shift_eligible = ?, pizza_salad_eligible = ?
                 WHERE id = ? AND location_id = ?
                 """
                 : """
                 INSERT INTO labour_employees (
                     name, position_id, hourly_wage, tip_pool_eligible,
-                    uniform_deduction_applicable, active, location_id
+                    uniform_deduction_applicable, active, weekly_availability,
+                    evening_start, can_open, can_close, secondary_position_id,
+                    split_shift_eligible, pizza_salad_eligible, location_id
                 )
-                VALUES (?, ?, ?, ?, ?, ?, ?)
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
                 """;
 
         try (Connection connection = PostgresConnectionProvider.getConnection();
@@ -169,11 +177,64 @@ class LabourRepository {
             statement.setInt(4, booleanValue(body.get("tipPoolEligible")) ? 1 : 0);
             statement.setInt(5, booleanValue(body.get("uniformDeductionApplicable")) ? 1 : 0);
             statement.setInt(6, booleanValue(body.get("active")) ? 1 : 0);
+            String availability = stringValue(body.get("weeklyAvailability"));
+            String eveningStart = stringValue(body.get("eveningStart"));
+            boolean canOpen = booleanValue(body.get("canOpen"));
+            boolean canClose = booleanValue(body.get("canClose"));
+            Integer secondaryPositionId = body.get("secondaryPositionId") == null ? null
+                    : intValue(body.get("secondaryPositionId"));
+            if (secondaryPositionId != null && secondaryPositionId <= 0) secondaryPositionId = null;
+            boolean splitShiftEligible = booleanValue(body.get("splitShiftEligible"));
+            boolean pizzaSaladEligible = booleanValue(body.get("pizzaSaladEligible"));
+            if (id > 0 && (!body.containsKey("weeklyAvailability") || !body.containsKey("eveningStart")
+                    || !body.containsKey("canOpen") || !body.containsKey("canClose")
+                    || !body.containsKey("secondaryPositionId") || !body.containsKey("splitShiftEligible")
+                    || !body.containsKey("pizzaSaladEligible"))) {
+                try (PreparedStatement existing = connection.prepareStatement("""
+                        SELECT weekly_availability, evening_start, can_open, can_close,
+                               secondary_position_id, split_shift_eligible, pizza_salad_eligible
+                        FROM labour_employees WHERE id = ? AND location_id = ?
+                        """)) {
+                    existing.setInt(1, id);
+                    existing.setInt(2, locationId);
+                    try (ResultSet row = existing.executeQuery()) {
+                        if (row.next()) {
+                            if (!body.containsKey("weeklyAvailability")) availability = row.getString(1);
+                            if (!body.containsKey("eveningStart")) eveningStart = row.getString(2);
+                            if (!body.containsKey("canOpen")) canOpen = row.getInt(3) == 1;
+                            if (!body.containsKey("canClose")) canClose = row.getInt(4) == 1;
+                            if (!body.containsKey("secondaryPositionId")) {
+                                int value = row.getInt(5);
+                                secondaryPositionId = row.wasNull() ? null : value;
+                            }
+                            if (!body.containsKey("splitShiftEligible")) splitShiftEligible = row.getInt(6) == 1;
+                            if (!body.containsKey("pizzaSaladEligible")) pizzaSaladEligible = row.getInt(7) == 1;
+                        }
+                    }
+                }
+            }
+            if (availability == null) availability = "???????";
+            if (eveningStart == null) eveningStart = "16:00";
+            if (availability == null || !availability.matches("[?AED]{7}"))
+                throw new IllegalArgumentException("weeklyAvailability must contain seven weekday codes.");
+            try { java.time.LocalTime.parse(eveningStart); }
+            catch (RuntimeException error) { throw new IllegalArgumentException("eveningStart must use HH:mm."); }
+            statement.setString(7, availability);
+            statement.setString(8, eveningStart);
+            statement.setInt(9, canOpen ? 1 : 0);
+            statement.setInt(10, canClose ? 1 : 0);
+            if (secondaryPositionId != null) {
+                if (secondaryPositionId == positionId) throw new IllegalArgumentException("Secondary position must differ from primary position.");
+                validateSecondaryPosition(connection, locationId, positionId, secondaryPositionId);
+                statement.setInt(11, secondaryPositionId);
+            } else statement.setNull(11, java.sql.Types.INTEGER);
+            statement.setInt(12, splitShiftEligible ? 1 : 0);
+            statement.setInt(13, pizzaSaladEligible ? 1 : 0);
             if (id > 0) {
-                statement.setInt(7, id);
-                statement.setInt(8, locationId);
+                statement.setInt(14, id);
+                statement.setInt(15, locationId);
             } else {
-                statement.setInt(7, locationId);
+                statement.setInt(14, locationId);
             }
             if (statement.executeUpdate() == 0 && id > 0) {
                 throw new IllegalArgumentException("Labour employee was not found for this location.");
@@ -192,6 +253,26 @@ class LabourRepository {
 
     boolean deactivateEmployee(int locationId, int id) throws SQLException {
         return deactivate("labour_employees", locationId, id);
+    }
+
+    private void validateSecondaryPosition(Connection connection, int locationId,
+                                           int primaryId, int secondaryId) throws SQLException {
+        try (PreparedStatement statement = connection.prepareStatement("""
+                SELECT 1 FROM labour_positions primary_position
+                JOIN labour_positions secondary_position
+                  ON secondary_position.labour_group = primary_position.labour_group
+                WHERE primary_position.id = ? AND primary_position.location_id = ?
+                  AND secondary_position.id = ? AND secondary_position.location_id = ?
+                """)) {
+            statement.setInt(1, primaryId);
+            statement.setInt(2, locationId);
+            statement.setInt(3, secondaryId);
+            statement.setInt(4, locationId);
+            try (ResultSet result = statement.executeQuery()) {
+                if (!result.next()) throw new IllegalArgumentException(
+                        "Secondary position must belong to the same store and labour group as the primary position.");
+            }
+        }
     }
 
     String settingsJson() throws SQLException {
@@ -632,6 +713,9 @@ class LabourRepository {
                     le.id, le.name, le.position_id, lp.name AS position_name,
                     lp.labour_group, le.hourly_wage, le.tip_pool_eligible,
                     le.uniform_deduction_applicable, le.active,
+                    le.weekly_availability, le.evening_start, le.can_open, le.can_close,
+                    le.secondary_position_id, sp.name AS secondary_position_name,
+                    le.split_shift_eligible, le.pizza_salad_eligible,
                     (
                         SELECT MAX(effective_date)
                         FROM labour_employee_pay_rates rates
@@ -640,6 +724,7 @@ class LabourRepository {
                     ) AS pay_rate_effective_date
                 FROM labour_employees le
                 LEFT JOIN labour_positions lp ON le.position_id = lp.id
+                LEFT JOIN labour_positions sp ON le.secondary_position_id = sp.id
                 WHERE le.id = ? AND le.location_id = ?
                 """)) {
             statement.setInt(1, id);
@@ -1109,8 +1194,21 @@ class LabourRepository {
                 + "\"tipPoolEligible\":" + (resultSet.getInt("tip_pool_eligible") == 1) + ","
                 + "\"uniformDeductionApplicable\":"
                 + (resultSet.getInt("uniform_deduction_applicable") == 1) + ","
+                + "\"weeklyAvailability\":" + Json.nullableString(resultSet.getString("weekly_availability")) + ","
+                + "\"eveningStart\":" + Json.nullableString(resultSet.getString("evening_start")) + ","
+                + "\"canOpen\":" + (resultSet.getInt("can_open") == 1) + ","
+                + "\"canClose\":" + (resultSet.getInt("can_close") == 1) + ","
+                + "\"secondaryPositionId\":" + nullableNumber(resultSet, "secondary_position_id") + ","
+                + "\"secondaryPositionName\":" + Json.nullableString(resultSet.getString("secondary_position_name")) + ","
+                + "\"splitShiftEligible\":" + (resultSet.getInt("split_shift_eligible") == 1) + ","
+                + "\"pizzaSaladEligible\":" + (resultSet.getInt("pizza_salad_eligible") == 1) + ","
                 + "\"active\":" + (resultSet.getInt("active") == 1)
                 + "}";
+    }
+
+    private String nullableNumber(ResultSet resultSet, String column) throws SQLException {
+        int value = resultSet.getInt(column);
+        return resultSet.wasNull() ? "null" : Integer.toString(value);
     }
 
     private void savePayRate(

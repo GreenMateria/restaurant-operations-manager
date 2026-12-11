@@ -1,89 +1,72 @@
 package ca.foodinventory.ui;
 
 import ca.foodinventory.dao.NewPosMenuItemDao;
-import ca.foodinventory.dao.AlcoholSalesMappingDao;
 import ca.foodinventory.dao.ProductionProfileDao;
 import ca.foodinventory.database.DatabaseManager;
 import ca.foodinventory.model.NewPosMenuItem;
-import ca.foodinventory.model.AlcoholSalesMapping;
 import ca.foodinventory.model.ProductionProfile;
 import ca.foodinventory.service.NewPosCatalogDiscoveryService;
 import ca.foodinventory.service.ProductionApiClient;
-import ca.foodinventory.service.AlcoholSalesMappingApiClient;
-import ca.foodinventory.service.NewPosAlcoholKey;
 import javafx.collections.FXCollections;
-import javafx.geometry.Insets;
+import javafx.collections.transformation.FilteredList;
 import javafx.scene.control.*;
 import javafx.scene.layout.HBox;
-import javafx.scene.layout.VBox;
 import javafx.stage.FileChooser;
 import javafx.util.StringConverter;
 
 import java.io.File;
 import java.util.List;
-import java.util.Map;
-import java.util.function.Function;
-import java.util.stream.Collectors;
 
-public class NewPosCatalogDialog extends Dialog<Void> {
+public class NewPosCatalogView extends ProductionModuleView<NewPosMenuItem> {
     private final NewPosMenuItemDao dao = new NewPosMenuItemDao();
     private final ProductionApiClient api = new ProductionApiClient();
     private final NewPosCatalogDiscoveryService discovery = new NewPosCatalogDiscoveryService();
-    private final TableView<NewPosMenuItem> table = new TableView<>();
-    private final AlcoholSalesMappingDao alcoholDao = new AlcoholSalesMappingDao();
-    private final AlcoholSalesMappingApiClient alcoholApi = new AlcoholSalesMappingApiClient();
-    private Map<String, AlcoholSalesMapping> alcoholMappings = Map.of();
+    private FilteredList<NewPosMenuItem> filteredItems;
 
-    public NewPosCatalogDialog() {
-        setTitle("SYMPHONY POS Catalog");
-        setHeaderText("SYMPHONY item names, production profiles, and alcohol products");
-        getDialogPane().getButtonTypes().add(ButtonType.CLOSE);
-        getDialogPane().setPrefSize(1080, 650);
+    public NewPosCatalogView() {
+        super("SYMPHONY POS Catalog", "Maintain sold item names and production profile assignments.");
 
-        TableColumn<NewPosMenuItem, String> name = new TableColumn<>("New POS Item Name");
+        TableColumn<NewPosMenuItem, String> name = new TableColumn<>("Menu Item Name");
         name.setCellValueFactory(value -> new javafx.beans.property.SimpleStringProperty(value.getValue().name()));
         name.setPrefWidth(440);
         TableColumn<NewPosMenuItem, String> profile = new TableColumn<>("Production Profile");
         profile.setCellValueFactory(value -> new javafx.beans.property.SimpleStringProperty(
                 value.getValue().productionProfileName() == null ? "" : value.getValue().productionProfileName()));
         profile.setPrefWidth(320);
-        TableColumn<NewPosMenuItem, String> alcohol = new TableColumn<>("Alcohol Product");
-        alcohol.setCellValueFactory(value -> {
-            AlcoholSalesMapping mapping = alcoholMappings.get(NewPosAlcoholKey.of(value.getValue().name()));
-            return new javafx.beans.property.SimpleStringProperty(mapping == null || !mapping.isActive()
-                    ? "" : mapping.getProductDescription());
-        });
-        alcohol.setPrefWidth(240);
-        table.getColumns().addAll(name, profile, alcohol);
+        TableColumn<NewPosMenuItem, Boolean> active = new TableColumn<>("Active");
+        active.setCellValueFactory(value -> new javafx.beans.property.SimpleObjectProperty<>(value.getValue().active()));
+        table.getColumns().addAll(name, profile, active);
         table.setPlaceholder(new Label("Import a new POS report or add an item name."));
-
-        Button importButton = new Button("Discover from Usage Report");
-        importButton.setOnAction(event -> discover());
-        Button addButton = new Button("Add Name");
-        addButton.setOnAction(event -> addName());
-        Button mapButton = new Button("Assign Profile");
-        mapButton.setOnAction(event -> assignProfile());
-        Button alcoholButton = new Button("Assign Alcohol Product");
-        alcoholButton.setOnAction(event -> assignAlcohol());
-        VBox content = new VBox(12, new Label("These names are separate from legacy PLUs. Review candidates before adding them."),
-                new HBox(10, importButton, addButton, mapButton, alcoholButton), table);
-        content.setPadding(new Insets(12));
-        VBox.setVgrow(table, javafx.scene.layout.Priority.ALWAYS);
-        getDialogPane().setContent(content);
+        installToolbar();
+        searchField.textProperty().addListener((obs, oldValue, newValue) -> applySearch());
         refresh();
+    }
+
+    @Override
+    protected HBox buildToolbar() {
+        return new HBox(10,
+                createPrimaryButton("Add", this::addName),
+                createPrimaryButton("Import / Discover", this::discover),
+                createPrimaryButton("Assign Profile", this::assignProfile));
     }
 
     private void refresh() {
         try {
             List<NewPosMenuItem> items = DatabaseManager.isApiDatabase() ? api.findNewPosMenuItems() : dao.findAll();
-            List<AlcoholSalesMapping> mappings = DatabaseManager.isApiDatabase()
-                    ? alcoholApi.findAll() : alcoholDao.findAll();
-            alcoholMappings = mappings.stream().filter(mapping -> NewPosAlcoholKey.isNewPos(mapping.getPosSku()))
-                    .collect(Collectors.toMap(AlcoholSalesMapping::getPosSku, Function.identity(), (first, second) -> first));
-            table.setItems(FXCollections.observableArrayList(items));
+            filteredItems = new FilteredList<>(FXCollections.observableArrayList(items));
+            table.setItems(filteredItems);
+            applySearch();
         } catch (RuntimeException e) {
             error(e);
         }
+    }
+
+    private void applySearch() {
+        if (filteredItems == null) return;
+        String search = searchField.getText();
+        filteredItems.setPredicate(item -> search == null || search.isBlank()
+                || containsIgnoreCase(item.name(), search)
+                || containsIgnoreCase(item.productionProfileName(), search));
     }
 
     private void addName() {
@@ -100,7 +83,7 @@ public class NewPosCatalogDialog extends Dialog<Void> {
         FileChooser chooser = new FileChooser();
         chooser.setTitle("Select New POS Weekday Usage Report");
         chooser.getExtensionFilters().add(new FileChooser.ExtensionFilter("Excel Files", "*.xlsx"));
-        File file = chooser.showOpenDialog(getDialogPane().getScene().getWindow());
+        File file = chooser.showOpenDialog(getScene().getWindow());
         if (file == null) return;
         try {
             List<String> candidates = discovery.discoverCandidates(file);
@@ -119,7 +102,7 @@ public class NewPosCatalogDialog extends Dialog<Void> {
             review.setTitle("Review New POS Names");
             review.setHeaderText(candidates.size() + " possible item names. Review and select names to add.");
             review.getDialogPane().getButtonTypes().addAll(ButtonType.OK, ButtonType.CANCEL);
-            review.getDialogPane().setContent(new VBox(8,
+            review.getDialogPane().setContent(new javafx.scene.layout.VBox(8,
                     new Label("This report also contains subtotals and repeated sections. Check the names before saving."),
                     new HBox(8, selectAll, clear), list));
             if (review.showAndWait().orElse(ButtonType.CANCEL) == ButtonType.OK) {
@@ -170,25 +153,6 @@ public class NewPosCatalogDialog extends Dialog<Void> {
             if (DatabaseManager.isApiDatabase()) api.assignNewPosProfile(item.id(), profileId);
             else dao.assignProfile(item.id(), profileId);
             refresh();
-        } catch (RuntimeException e) {
-            error(e);
-        }
-    }
-
-    private void assignAlcohol() {
-        NewPosMenuItem item = table.getSelectionModel().getSelectedItem();
-        if (item == null) {
-            new Alert(Alert.AlertType.WARNING, "Select a new POS item first.").showAndWait();
-            return;
-        }
-        try {
-            AlcoholSalesMapping existing = alcoholMappings.get(NewPosAlcoholKey.of(item.name()));
-            AlcoholSalesMappingDialog dialog = new AlcoholSalesMappingDialog(existing, item);
-            dialog.showAndWait().ifPresent(mapping -> {
-                if (DatabaseManager.isApiDatabase()) alcoholApi.save(mapping);
-                else alcoholDao.save(mapping);
-                refresh();
-            });
         } catch (RuntimeException e) {
             error(e);
         }

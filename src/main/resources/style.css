@@ -185,6 +185,123 @@
 .table-cell {
     -fx-text-fill: white;
 }
+
+.schedule-draft .titled-pane > .title {
+    -fx-background-color: #303030;
+}
+
+.schedule-draft .titled-pane > .title > .text {
+    -fx-fill: white;
+}
+
+.schedule-draft .titled-pane > *.content {
+    -fx-background-color: #252525;
+    -fx-border-color: #444444;
+}
+
+.schedule-draft .tab-pane .tab-header-area .tab-header-background {
+    -fx-background-color: #1e1e1e;
+}
+
+.schedule-draft .tab-pane .tab {
+    -fx-background-color: #333333;
+}
+
+.schedule-draft .tab-pane .tab:selected {
+    -fx-background-color: #2d89ef;
+}
+
+.schedule-draft .tab-pane .tab-label {
+    -fx-text-fill: white;
+}
+
+.schedule-draft .tab-pane .tab-content-area {
+    -fx-background-color: #1e1e1e;
+}
+
+.schedule-draft .coverage-chart,
+.schedule-draft .coverage-chart .chart-plot-background,
+.schedule-draft .coverage-chart .chart-legend {
+    -fx-background-color: #252525;
+}
+
+.schedule-draft .coverage-scroll,
+.schedule-draft .coverage-scroll > .viewport,
+.schedule-draft .coverage-scroll .corner {
+    -fx-background-color: #1e1e1e;
+    -fx-background: #1e1e1e;
+}
+
+.schedule-draft .coverage-chart .axis {
+    -fx-tick-label-fill: #d8d8d8;
+}
+
+.schedule-draft .coverage-chart .axis-label {
+    -fx-text-fill: #d8d8d8;
+}
+
+.schedule-draft .coverage-chart .chart-horizontal-grid-lines,
+.schedule-draft .coverage-chart .chart-vertical-grid-lines {
+    -fx-stroke: #454545;
+}
+
+.schedule-draft .coverage-chart .default-color0.chart-series-line {
+    -fx-stroke: #e3b85d;
+    -fx-stroke-width: 2.5px;
+    -fx-stroke-dash-array: 6 5;
+}
+
+.schedule-draft .coverage-chart .default-color1.chart-series-line {
+    -fx-stroke: #6bc69a;
+    -fx-stroke-width: 2.5px;
+}
+
+.schedule-draft .coverage-chart .default-color2.chart-series-line {
+    -fx-stroke: #83a8d4;
+    -fx-stroke-width: 2px;
+}
+
+.schedule-draft .coverage-chart .chart-legend-item {
+    -fx-text-fill: #d8d8d8;
+}
+
+.schedule-draft .coverage-chart .chart-legend-item-symbol {
+    -fx-background-radius: 0;
+    -fx-padding: 0;
+    -fx-min-width: 24px;
+    -fx-pref-width: 24px;
+    -fx-max-width: 24px;
+    -fx-min-height: 3px;
+    -fx-pref-height: 3px;
+    -fx-max-height: 3px;
+}
+
+.schedule-draft .coverage-chart .default-color0.chart-legend-item-symbol {
+    -fx-background-color: transparent;
+    -fx-border-color: #e3b85d;
+    -fx-border-style: dashed;
+    -fx-border-width: 2px 0 0 0;
+}
+
+.schedule-draft .coverage-chart .default-color1.chart-legend-item-symbol {
+    -fx-background-color: #6bc69a;
+}
+
+.schedule-draft .coverage-chart .default-color2.chart-legend-item-symbol {
+    -fx-background-color: #83a8d4;
+}
+
+.schedule-draft .schedule-day-button {
+    -fx-background-color: #303030;
+    -fx-text-fill: #eeeeee;
+    -fx-padding: 12 8;
+    -fx-alignment: center;
+    -fx-text-alignment: center;
+}
+
+.schedule-draft .schedule-day-button.selected {
+    -fx-background-color: #2d89ef;
+}
 .side-menu {
     -fx-background-color: #151515;
     -fx-padding: 20;

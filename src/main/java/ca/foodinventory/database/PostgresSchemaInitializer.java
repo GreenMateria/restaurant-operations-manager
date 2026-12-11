@@ -8,7 +8,7 @@ import java.sql.Statement;
 
 public class PostgresSchemaInitializer {
 
-    public static final int CURRENT_SCHEMA_VERSION = 25;
+    public static final int CURRENT_SCHEMA_VERSION = 28;
 
     private static final String[] STORE_OWNED_TABLES = {
             "products",
@@ -82,6 +82,13 @@ public class PostgresSchemaInitializer {
         }
         requireColumn(connection, "labour_positions", "location_id");
         requireColumn(connection, "labour_employees", "location_id");
+        requireColumn(connection, "labour_employees", "weekly_availability");
+        requireColumn(connection, "labour_employees", "evening_start");
+        requireColumn(connection, "labour_employees", "can_open");
+        requireColumn(connection, "labour_employees", "can_close");
+        requireColumn(connection, "labour_employees", "secondary_position_id");
+        requireColumn(connection, "labour_employees", "split_shift_eligible");
+        requireColumn(connection, "labour_employees", "pizza_salad_eligible");
         requireColumn(connection, "labour_daily_sales", "location_id");
         requireColumn(connection, "labour_daily_entries", "location_id");
         requireColumn(connection, "labour_daily_entries", "employee_name_snapshot");
@@ -287,7 +294,7 @@ public class PostgresSchemaInitializer {
                     quantity_per_sale DOUBLE PRECISION NOT NULL DEFAULT 0,
                     unit TEXT NOT NULL,
                     active INTEGER NOT NULL DEFAULT 1,
-                    CONSTRAINT alcohol_sales_mappings_location_pos_sku_key UNIQUE(location_id, pos_sku)
+                    CONSTRAINT alcohol_sales_mappings_location_pos_product_key UNIQUE(location_id, pos_sku, product_id)
                 )
                 """);
 
@@ -333,7 +340,14 @@ public class PostgresSchemaInitializer {
                     hourly_wage NUMERIC NOT NULL DEFAULT 0,
                     tip_pool_eligible INTEGER NOT NULL DEFAULT 0,
                     uniform_deduction_applicable INTEGER NOT NULL DEFAULT 0,
-                    active INTEGER NOT NULL DEFAULT 1
+                    active INTEGER NOT NULL DEFAULT 1,
+                    weekly_availability TEXT NOT NULL DEFAULT '???????',
+                    evening_start TEXT NOT NULL DEFAULT '16:00',
+                    can_open INTEGER NOT NULL DEFAULT 0,
+                    can_close INTEGER NOT NULL DEFAULT 0,
+                    secondary_position_id INTEGER REFERENCES labour_positions(id),
+                    split_shift_eligible INTEGER NOT NULL DEFAULT 0,
+                    pizza_salad_eligible INTEGER NOT NULL DEFAULT 0
                 )
                 """);
 
@@ -645,6 +659,13 @@ public class PostgresSchemaInitializer {
         addColumnIfMissing(connection, statement, "labour_daily_entries", "labour_group_snapshot", "TEXT");
         addColumnIfMissing(connection, statement, "labour_positions", "location_id", "INTEGER NOT NULL DEFAULT 1");
         addColumnIfMissing(connection, statement, "labour_employees", "location_id", "INTEGER NOT NULL DEFAULT 1");
+        addColumnIfMissing(connection, statement, "labour_employees", "weekly_availability", "TEXT NOT NULL DEFAULT '???????'");
+        addColumnIfMissing(connection, statement, "labour_employees", "evening_start", "TEXT NOT NULL DEFAULT '16:00'");
+        addColumnIfMissing(connection, statement, "labour_employees", "can_open", "INTEGER NOT NULL DEFAULT 0");
+        addColumnIfMissing(connection, statement, "labour_employees", "can_close", "INTEGER NOT NULL DEFAULT 0");
+        addColumnIfMissing(connection, statement, "labour_employees", "secondary_position_id", "INTEGER REFERENCES labour_positions(id)");
+        addColumnIfMissing(connection, statement, "labour_employees", "split_shift_eligible", "INTEGER NOT NULL DEFAULT 0");
+        addColumnIfMissing(connection, statement, "labour_employees", "pizza_salad_eligible", "INTEGER NOT NULL DEFAULT 0");
         addColumnIfMissing(connection, statement, "labour_daily_sales", "location_id", "INTEGER NOT NULL DEFAULT 1");
         addColumnIfMissing(connection, statement, "labour_daily_entries", "location_id", "INTEGER NOT NULL DEFAULT 1");
         addColumnIfMissing(connection, statement, "locations", "admin_password_hash", "TEXT");
@@ -708,9 +729,10 @@ public class PostgresSchemaInitializer {
                 statement,
                 "alcohol_sales_mappings",
                 "UNIQUE (pos_sku)",
-                "alcohol_sales_mappings_location_pos_sku_key",
-                "UNIQUE (location_id, pos_sku)"
+                "alcohol_sales_mappings_location_pos_product_key",
+                "UNIQUE (location_id, pos_sku, product_id)"
         );
+        statement.execute("ALTER TABLE alcohol_sales_mappings DROP CONSTRAINT IF EXISTS alcohol_sales_mappings_location_pos_sku_key");
         replaceUniqueConstraint(
                 connection,
                 statement,

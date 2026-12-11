@@ -55,13 +55,47 @@ class LabourRepositoryTest {
             s.execute("CREATE TABLE locations (id INTEGER PRIMARY KEY)");
             s.execute("INSERT INTO locations VALUES (1), (2)");
             s.execute("CREATE TABLE labour_positions (id INTEGER PRIMARY KEY, location_id INTEGER, name TEXT, labour_group TEXT, sort_order INTEGER, target_labour_percentage NUMERIC, active INTEGER)");
-            s.execute("CREATE TABLE labour_employees (id INTEGER PRIMARY KEY, location_id INTEGER, name TEXT, position_id INTEGER, hourly_wage NUMERIC, tip_pool_eligible INTEGER, uniform_deduction_applicable INTEGER, active INTEGER)");
-            s.execute("CREATE TABLE labour_employee_pay_rates (location_id INTEGER, employee_id INTEGER, effective_date TEXT, hourly_wage NUMERIC)");
+            s.execute("CREATE TABLE labour_employees (id INTEGER PRIMARY KEY, location_id INTEGER, name TEXT, position_id INTEGER, hourly_wage NUMERIC, tip_pool_eligible INTEGER, uniform_deduction_applicable INTEGER, active INTEGER, weekly_availability TEXT NOT NULL DEFAULT '???????', evening_start TEXT NOT NULL DEFAULT '16:00', can_open INTEGER NOT NULL DEFAULT 0, can_close INTEGER NOT NULL DEFAULT 0, secondary_position_id INTEGER, split_shift_eligible INTEGER NOT NULL DEFAULT 0, pizza_salad_eligible INTEGER NOT NULL DEFAULT 0)");
+            s.execute("CREATE TABLE labour_employee_pay_rates (location_id INTEGER, employee_id INTEGER, effective_date TEXT, hourly_wage NUMERIC, UNIQUE(location_id, employee_id, effective_date))");
             s.execute("INSERT INTO labour_positions VALUES (1, 1, 'Server', 'FOH', 1, 10, 1)");
-            s.execute("INSERT INTO labour_employees VALUES (1, 1, 'Alex', 1, 18, 1, 0, 1)");
+            s.execute("INSERT INTO labour_positions VALUES (2, 1, 'Host', 'FOH', 2, 1, 1)");
+            s.execute("INSERT INTO labour_positions VALUES (3, 1, 'Cook', 'BOH', 3, 11, 1)");
+            s.execute("INSERT INTO labour_employees (id, location_id, name, position_id, hourly_wage, tip_pool_eligible, uniform_deduction_applicable, active) VALUES (1, 1, 'Alex', 1, 18, 1, 0, 1)");
             s.execute("CREATE TABLE labour_daily_sales (id " + (nativeUrl == null ? "INTEGER PRIMARY KEY" : "SERIAL PRIMARY KEY") + ", location_id INTEGER, sales_date TEXT, net_sales NUMERIC NOT NULL DEFAULT 0, tip_out_pool NUMERIC NOT NULL DEFAULT 0, finalized INTEGER DEFAULT 0, UNIQUE(location_id, sales_date))");
             s.execute("CREATE TABLE labour_daily_entries (id " + (nativeUrl == null ? "INTEGER PRIMARY KEY" : "SERIAL PRIMARY KEY") + ", location_id INTEGER, work_date TEXT, employee_id INTEGER, position_id INTEGER, hourly_wage NUMERIC, shift_1_hours NUMERIC, shift_2_hours NUMERIC, employee_name_snapshot TEXT, position_name_snapshot TEXT, labour_group_snapshot TEXT, finalized INTEGER, UNIQUE(location_id, work_date, employee_id))");
         }
+    }
+
+    @Test
+    void schedulingProfileRoundTripsAndDefaultsToUnspecified() throws Exception {
+        assertTrue(repository.findEmployeesJson(1).contains("\"weeklyAvailability\":\"???????\""));
+        String saved = repository.saveEmployeeJson(1, Map.ofEntries(
+                Map.entry("id", 1), Map.entry("name", "Alex"), Map.entry("positionId", 1),
+                Map.entry("hourlyWage", 18), Map.entry("payRateEffectiveDate", "2026-10-05"),
+                Map.entry("tipPoolEligible", true), Map.entry("uniformDeductionApplicable", false),
+                Map.entry("active", true), Map.entry("weeklyAvailability", "AAEDE??"),
+                Map.entry("eveningStart", "17:30"), Map.entry("canOpen", true),
+                Map.entry("canClose", false), Map.entry("secondaryPositionId", 2),
+                Map.entry("splitShiftEligible", true), Map.entry("pizzaSaladEligible", false)));
+        assertTrue(saved.contains("\"weeklyAvailability\":\"AAEDE??\""));
+        assertTrue(saved.contains("\"eveningStart\":\"17:30\""));
+        assertTrue(saved.contains("\"canOpen\":true"));
+        assertTrue(saved.contains("\"secondaryPositionName\":\"Host\""));
+        assertTrue(saved.contains("\"splitShiftEligible\":true"));
+        assertTrue(repository.findEmployeesJson(1).contains("\"canClose\":false"));
+        String olderClientSave = repository.saveEmployeeJson(1, Map.of(
+                "id", 1, "name", "Alex", "positionId", 1, "hourlyWage", 18,
+                "tipPoolEligible", true, "uniformDeductionApplicable", false, "active", true));
+        assertTrue(olderClientSave.contains("\"weeklyAvailability\":\"AAEDE??\""));
+        assertTrue(olderClientSave.contains("\"canOpen\":true"));
+        assertTrue(olderClientSave.contains("\"secondaryPositionId\":2"));
+        assertTrue(olderClientSave.contains("\"splitShiftEligible\":true"));
+        assertThrows(IllegalArgumentException.class, () -> repository.saveEmployeeJson(1, Map.ofEntries(
+                Map.entry("id", 1), Map.entry("name", "Alex"), Map.entry("positionId", 1),
+                Map.entry("hourlyWage", 18), Map.entry("secondaryPositionId", 3))));
+        assertThrows(IllegalArgumentException.class, () -> repository.saveEmployeeJson(1, Map.of(
+                "id", 1, "name", "Alex", "positionId", 1, "hourlyWage", 18,
+                "weeklyAvailability", "INVALID", "eveningStart", "17:30")));
     }
 
     @AfterEach

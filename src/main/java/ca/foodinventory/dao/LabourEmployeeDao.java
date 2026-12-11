@@ -22,6 +22,9 @@ public class LabourEmployeeDao {
                     le.id, le.name, le.position_id, lp.name AS position_name,
                     lp.labour_group, le.hourly_wage, le.tip_pool_eligible,
                     le.uniform_deduction_applicable, le.active,
+                    le.weekly_availability, le.evening_start, le.can_open, le.can_close,
+                    le.secondary_position_id, sp.name AS secondary_position_name,
+                    le.split_shift_eligible, le.pizza_salad_eligible,
                     (
                         SELECT MAX(effective_date)
                         FROM labour_employee_pay_rates rates
@@ -30,6 +33,7 @@ public class LabourEmployeeDao {
                     ) AS pay_rate_effective_date
                 FROM labour_employees le
                 LEFT JOIN labour_positions lp ON le.position_id = lp.id
+                LEFT JOIN labour_positions sp ON le.secondary_position_id = sp.id
                 ORDER BY lp.sort_order, le.name
                 """;
 
@@ -58,9 +62,11 @@ public class LabourEmployeeDao {
         String sql = """
                 INSERT INTO labour_employees (
                     name, position_id, hourly_wage, tip_pool_eligible,
-                    uniform_deduction_applicable, active
+                    uniform_deduction_applicable, active, weekly_availability,
+                    evening_start, can_open, can_close, secondary_position_id,
+                    split_shift_eligible, pizza_salad_eligible
                 )
-                VALUES (?, ?, ?, ?, ?, ?)
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
                 """;
         try (Connection connection = DatabaseManager.getConnection();
              PreparedStatement statement = connection.prepareStatement(sql, Statement.RETURN_GENERATED_KEYS)) {
@@ -85,13 +91,15 @@ public class LabourEmployeeDao {
                     hourly_wage = ?,
                     tip_pool_eligible = ?,
                     uniform_deduction_applicable = ?,
-                    active = ?
+                    active = ?, weekly_availability = ?, evening_start = ?,
+                    can_open = ?, can_close = ?, secondary_position_id = ?,
+                    split_shift_eligible = ?, pizza_salad_eligible = ?
                 WHERE id = ?
                 """;
         try (Connection connection = DatabaseManager.getConnection();
              PreparedStatement statement = connection.prepareStatement(sql)) {
             applyFields(statement, employee);
-            statement.setInt(7, employee.getId());
+            statement.setInt(14, employee.getId());
             statement.executeUpdate();
             savePayRate(connection, employee);
         } catch (SQLException e) {
@@ -120,10 +128,18 @@ public class LabourEmployeeDao {
         statement.setInt(4, employee.isTipPoolEligible() ? 1 : 0);
         statement.setInt(5, employee.isUniformDeductionApplicable() ? 1 : 0);
         statement.setInt(6, employee.isActive() ? 1 : 0);
+        statement.setString(7, employee.getWeeklyAvailability());
+        statement.setString(8, employee.getEveningStart());
+        statement.setInt(9, employee.isCanOpen() ? 1 : 0);
+        statement.setInt(10, employee.isCanClose() ? 1 : 0);
+        if (employee.getSecondaryPositionId() == null) statement.setNull(11, java.sql.Types.INTEGER);
+        else statement.setInt(11, employee.getSecondaryPositionId());
+        statement.setInt(12, employee.isSplitShiftEligible() ? 1 : 0);
+        statement.setInt(13, employee.isPizzaSaladEligible() ? 1 : 0);
     }
 
     private LabourEmployee mapRow(ResultSet resultSet) throws SQLException {
-        return new LabourEmployee(
+        LabourEmployee employee = new LabourEmployee(
                 resultSet.getInt("id"),
                 resultSet.getString("name"),
                 resultSet.getInt("position_id"),
@@ -135,6 +151,16 @@ public class LabourEmployeeDao {
                 resultSet.getInt("uniform_deduction_applicable") == 1,
                 resultSet.getInt("active") == 1
         );
+        employee.setWeeklyAvailability(resultSet.getString("weekly_availability"));
+        employee.setEveningStart(resultSet.getString("evening_start"));
+        employee.setCanOpen(resultSet.getInt("can_open") == 1);
+        employee.setCanClose(resultSet.getInt("can_close") == 1);
+        int secondaryId = resultSet.getInt("secondary_position_id");
+        employee.setSecondaryPositionId(resultSet.wasNull() ? null : secondaryId);
+        employee.setSecondaryPositionName(resultSet.getString("secondary_position_name"));
+        employee.setSplitShiftEligible(resultSet.getInt("split_shift_eligible") == 1);
+        employee.setPizzaSaladEligible(resultSet.getInt("pizza_salad_eligible") == 1);
+        return employee;
     }
 
     private BigDecimal getBigDecimal(ResultSet resultSet, String column) throws SQLException {

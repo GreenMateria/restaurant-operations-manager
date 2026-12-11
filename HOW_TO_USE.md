@@ -1,6 +1,6 @@
 # StoreOps Manager - Step By Step Manager Guide
 
-_Training guide for new managers_
+_Updated for the v5.0.1 source. Desktop publication is pending confirmation._
 
 This guide is written for someone who has not used StoreOps Manager before. Follow the steps in order. Do not skip ahead unless you already know that part of the workflow.
 
@@ -32,12 +32,12 @@ The most common manager workflows are:
 - **Reporting** - invoice history, sales entry, and inventory valuation.
 - **Production** - weekly production and prep sheets.
 - **System** - backup, restore, API connection checks, and administrator tools.
-- **POS Catalog / PLUs** - under Administration, choose **MICROS** for legacy PLUs or **SYMPHONY** for new POS item names. Both catalogs support production-profile assignments; SYMPHONY also has **Assign Alcohol Product** for new POS alcohol variance.
-- **SYMPHONY catalog** - use **Discover from Usage Report** to review candidate names, select the ones to add, then select an item and **Assign Profile** to reuse an existing production profile. Use **Assign Alcohol Product** to map a sold alcohol item to its inventory product, amount used per sale, and unit. The two assignments are independent. Type part of a profile name in the picker to search. Use **Add Name** for items the report does not discover. Weekly Production imports mapped SYMPHONY quantities through **Import Usage Report**.
+- **POS Catalog / PLUs** - under Administration, choose **MICROS** for legacy PLUs or **SYMPHONY** for new POS item names. Both catalogs open inside the main window and support production-profile assignments. Alcohol mappings are maintained under **Alcohol Department -> Sales Mappings**.
+- **SYMPHONY catalog** - use **Import / Discover** to review candidate names from a usage report and select the ones to add. Select an item and **Assign Profile** to reuse an existing production profile. Type part of a profile name in the picker to search. Use **Add** for names the report does not discover. Weekly Production imports mapped SYMPHONY quantities through **Import Usage Report**.
 
 - **About** - version, database mode, signed-in store, and application scope.
 
-The manager reports that the implemented new POS catalog and unified Weekly Production workflow have been tested and work properly. The desktop update is being held for a larger release.
+The manager tested the unified Weekly Production workflow and the corrected invoice import in the dev app and reported both working properly. These instructions describe the pending v5.0.1 desktop update; installed v5.0.0 workstations will not show every screen described here.
 
 ## Important Safety Rules
 
@@ -174,6 +174,8 @@ After saving:
 5. Save again.
 
 Do not mark the count complete until it has been checked.
+
+While you type in an unfinished Food, Alcohol, or Supplies count, the program keeps an unsaved recovery draft on this PC. When reopening the same count, choose **Restore Draft** to review those entries, **Keep Draft** to leave the local copy for later, or **Discard Draft** only if it is no longer needed. Closing the prompt keeps the draft. A draft has not been saved to the Cloud count; use **Save Quantities** after reviewing it.
 
 ## FOOD 6 - Complete A Food Count
 
@@ -398,8 +400,8 @@ Important: HST should match the paper invoice. Do not change HST just to make th
 Use Sales Mappings to connect sold POS alcohol items to the inventory product they consume. This is the setup step for alcohol variance reporting.
 
 1. Open **Alcohol Department**.
-2. Choose **Sales Mappings**.
-3. Click **Add**.
+2. Choose **Sales Mappings**, then **MICROS (PLU numbers)**.
+3. Click **Add Mapping**.
 4. Search the **POS Menu Item** dropdown and select the POS item.
 5. Confirm the POS SKU / PLU and item name were filled in.
 6. Select the alcohol inventory product.
@@ -408,6 +410,10 @@ Use Sales Mappings to connect sold POS alcohol items to the inventory product th
 9. Save the mapping.
 
 The legacy POS Menu Item dropdown uses the **MICROS** catalog under **Administration -> POS Catalog / PLUs**. If a PLU is missing, import or add it there first. MICROS catalog XLSX files use **column A for item names** and **column B for PLUs**. Production profile assignments are maintained there.
+
+For a SYMPHONY item, choose **Alcohol Department -> Sales Mappings -> SYMPHONY (item names)**. This shows only SYMPHONY alcohol mappings. Click **Add Mapping**, choose the sold item name, then select its inventory product, quantity used per sale, and usage unit. Use **Add Missing Item Name** for an item absent from the list. To discover many names from a report, use **Administration -> POS Catalog / PLUs -> SYMPHONY -> Import / Discover** first.
+
+The Sales Mappings list shows one row per sold beverage. Select the beverage and click **Edit Beverage Ingredients** (or double-click it) to see all inventory ingredients used by one sale. For a drink made with more than one alcohol product, click **Add Ingredient** in that editor. Add one row for each product, including its own amount and unit. For example, a drink can have one WINE row and one LIQUOR row. The product category is filled from the selected inventory product. **Edit Ingredient** and **Deactivate Ingredient** affect only the selected ingredient. The variance report applies the sold quantity to every active ingredient.
 
 Catalog import skips rows between **KDS DNU.ESM** and **X41 Note.ESM**, regardless of their row numbers. **Delete KDS Items** uses the same headings to identify previously imported KDS PLUs and asks for confirmation before deleting them. If the KDS start heading is found without the end heading, cleanup refuses to delete items.
 
@@ -421,7 +427,7 @@ Catalog import skips rows between **KDS DNU.ESM** and **X41 Note.ESM**, regardle
 
 Actual usage is opening inventory plus period purchases minus closing inventory. Sold usage uses weekly quantities from the selected report and active Alcohol Sales Mappings, with bottle/keg portion conversion where configured. Variance is actual usage minus sold usage; positive values display red and negative values display green. Variance dollars use the closing count's valuation average cost.
 
-For MICROS reports, Alcohol reads its mapped PLUs throughout the report, including wine rows inside the section Production excludes. For a SYMPHONY weekday workbook, assign its item names to alcohol products under Administration → POS Catalog / PLUs → SYMPHONY first; Alcohol Variance uses those name mappings and does not require a production profile. Review the selected report's dates against the count period. Validate a completed SYMPHONY alcohol week in the TEST store before live use.
+For MICROS reports, Alcohol reads its mapped PLUs throughout the report, including wine rows inside the section Production excludes. For a SYMPHONY weekday workbook, assign its item names under **Alcohol Department -> Sales Mappings -> SYMPHONY** first; Alcohol Variance uses those name mappings and does not require a production profile. Review the selected report's dates against the count period. Validate a completed SYMPHONY alcohol week in the TEST store before live use.
 
 Mapped products keep their Sales Mapping category even when sold usage is zero. For example, mapped wines remain under WINE regardless of RED/WHITE count-sheet sections. Products without an active mapping fall back to their count-sheet section.
 
@@ -670,13 +676,13 @@ You should see a week selector, import controls, day tabs, and a production tabl
 
 ## PRODUCTION 2 - Import The POS Usage Report
 
-1. On the Weekly Production screen, click **Import Usage Report**.
-2. Choose the POS usage `.xlsx` file.
+1. Select the Monday that starts the production week in **Week start date**.
+2. Click **Import Usage Report** and choose the POS usage `.xlsx` file.
 3. Wait for the program to finish processing.
 
 The program uses POS menu items and production profiles to turn sales into prep quantities.
-The import detects legacy and new POS usage reports from the workbook. A new POS report can cover any seven consecutive days; its actual dates become the production period and each day's quantities stay with its calendar date. Conflicting or mismatched totals on mapped production items stop the import before saving. Unmapped items do not contribute to prep quantities.
-The separate **Preview New POS Report** button was removed. Identical repeated item rows are counted once. When an unmapped item has conflicting repeated rows or a daily/Week to Date mismatch, it is excluded from prep quantities; a mapped item's conflict stops the import and its name appears in the error. New POS catalog discovery and profile assignment remain under **POS Catalog / PLUs**.
+The import detects legacy and new POS usage reports from the workbook. For a new POS report, the selected Monday starts the saved Monday-to-Sunday production week. Quantities are matched by weekday even if the report's seven-day period starts on another day. Mismatched totals on mapped production items stop the import before saving. Unmapped items do not contribute to prep quantities.
+The separate **Preview New POS Report** button was removed. The importer reads the top selected-week table and ignores the following previous-eight-weeks average table. Repeated item rows within the selected week are added together by day. Items with a daily/Week to Date mismatch are excluded from prep quantities; a mapped item's mismatch stops the import and its name appears in the error. New POS catalog discovery and profile assignment remain under **POS Catalog / PLUs**.
 
 ![POS usage import](docs/images/pos-usage-import.png)
 
@@ -796,6 +802,18 @@ Do not combine Freezer Pull with normal weekly production prep sheets.
 
 # Labour Management
 
+## Schedule Generator Draft Preview
+
+The Schedule Generator card is hidden for the pending stable release while manager review continues. To use this development prototype later, restore its commented card in `MainView.showLabourMenu()`. Then open **Labour Management -> Schedule Generator — Draft**. Choose a completed Monday-to-Sunday **Service by Weekday** workbook and the matching **Hourly Sales by Day of Week** workbook, then choose the Monday for the week you want to schedule and click **Generate Draft**. The screen checks matching dates and location, reconciles daily check-spend totals with food and alcohol sales, and shows daily demand, hourly food/alcohol sales, Pulse-based hourly BOH/FOH demand, and anonymous suggested shifts with start and end times. The sample reports for November 9–15 reconcile at 733 checks, 1,508 guests, and $40,548.57 in net sales.
+
+The model was calibrated once from the supplied September 8–November 15, 2026 HOH ESM and Stage ESM Pulse exports. Future weekly use needs only the two spreadsheets. The draft blends the imported week's total guests (70%) with the historical weekday guest volume (30%), then distributes them by the historical hourly pattern with a 25% adjustment from imported hourly sales. These two percentages are editable trial assumptions. Hour-specific guest rules estimate BOH and FOH demand hours. Dinner host and dishwasher triggers are editable, and the usual staffing is shown alongside the suggestion. Bartender coverage runs from 3 pm to close. Suggested shifts cover the hourly headcounts, with lunch blocks and dinner shifts of at least three hours.
+
+The generator opens in a resizable window. **Schedule** opens first with seven day buttons showing shift counts; select a day to review shifts grouped by department and role. Choose which Labour Setup BOH positions correspond to generated Cook and Dishwasher roles if the suggested matches are blank. One existing cook slot at lunch and one at dinner are labeled Pizza Salad; only flagged employees can fill them. One qualified opening cook starts at 9 a.m. each day for preparation before 11 a.m. service. Pizza Salad starts at 10:30 a.m. for 11 a.m. service and hands off at 5 p.m., following sheet45 of the supplied BOH schedule. These starts add scheduled preparation time without increasing service headcount. The Schedule table shows both shift Start and Service time. BOH slots show proposed employee names or an Unassigned reason; FOH names remain pending. Select a BOH row to use **Assign Employee** or **Leave Unassigned**. Add, edit, and remove actions remain available for shifts. Changing shifts, regenerating, or refreshing the BOH team recalculates assignments and replaces manual names. **Coverage** has a day selector and separate FOH/BOH line charts comparing estimated demand, suggested staff, and usual staff by hour; expand **Show hourly details** to see exact counts. **Budget** shows proposed service hours by role and total scheduled hours including opening prep; reference targets are available in its details panel. Wage cost cannot be calculated accurately until individual wages and complete paid shift times are modeled. **Source Reports** holds the imported daily and hourly figures. Planning settings are collapsed above the tabs. The draft does not save or publish shifts. Closing time, breaks, approval, and printing remain future work. The Pulse calibration came from one location and 69 days; its accuracy was checked against later Pulse demand rows, but the conversion from weekly spreadsheets to hourly guest forecasts has only one matching week available for review.
+
+See `docs/SCHEDULE_GENERATOR_DRAFT.md` for the calculation and validation details.
+
+**Current status (November 19, 2026):** This module is an unfinished dev prototype. The manager confirmed that the two reports import, the charts display, and the revised layout is clear. Staffing recommendations still need validation. Resume with the handoff checklist in `docs/SCHEDULE_GENERATOR_DRAFT.md`. No schedule generated here is ready for store use.
+
 ## Labour Setup
 
 Use Labour Setup to maintain the employee and position information used by the labour screens.
@@ -807,6 +825,8 @@ Use Labour Setup to maintain the employee and position information used by the l
 5. Set up positions, hourly wages, labour groups, tip-pool eligibility, uniform-deduction applicability, and active employees. The Employees screen opens on the Active tab; use Inactive to find former employees and edit one to reactivate them.
 6. Save changes.
 
+In the development app, each employee editor has a **Primary position** and an optional **Second position** within the same labour group. The Monday–Sunday availability grid has **All day**, **Evening**, and **Unavailable** choices; leave a row blank when availability is unknown. **All days available** fills the week, and **Clear days** returns it to unknown. Enter one 24-hour evening start time for Evening days. Check **Experienced to open**, **Experienced to close**, **Can work a split shift**, and **Pizza Salad eligible** only where appropriate. The draft permits two nonoverlapping same-day shifts for split-shift employees, including back-to-back shifts. The primary position continues to be used by existing Labour Hours and pay records. The second position and new flags require the pending schema 28 migration and API update before normal Cloud testing.
+
 ## Labour Hours
 
 Use Labour Hours for manual employee hour entry.
@@ -815,6 +835,8 @@ Use Labour Hours for manual employee hour entry.
 2. Select an existing saved week or click **New Week**.
 3. Enter Shift 1 and Shift 2 hours for each employee from Monday through Sunday.
 4. Save the week.
+
+Unsaved Labour Hours are also kept as a local recovery draft for the same store and week. On reopening, **Restore Draft** puts those entries back on screen, **Keep Draft** leaves the copy for later, and **Discard Draft** deletes it. Closing the prompt keeps the draft. Review restored hours and save the week to send them to the Cloud.
 
 ## Daily Labour Cost
 

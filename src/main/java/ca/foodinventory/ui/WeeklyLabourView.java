@@ -623,15 +623,18 @@ public class WeeklyLabourView extends BorderPane {
         }
         if (values == null) return;
         ButtonType restore = new ButtonType("Restore Draft", javafx.scene.control.ButtonBar.ButtonData.OK_DONE);
-        ButtonType discard = new ButtonType("Discard Draft", javafx.scene.control.ButtonBar.ButtonData.CANCEL_CLOSE);
+        ButtonType discard = new ButtonType("Discard Draft", javafx.scene.control.ButtonBar.ButtonData.OTHER);
+        ButtonType keep = new ButtonType("Keep Draft", javafx.scene.control.ButtonBar.ButtonData.CANCEL_CLOSE);
         Alert prompt = new Alert(Alert.AlertType.CONFIRMATION,
                 "Unsaved Labour Hours from this PC were found for this week. Restore them for review?",
-                restore, discard);
+                restore, discard, keep);
         prompt.setTitle("Unsaved Labour Draft");
-        if (prompt.showAndWait().orElse(discard) != restore) {
+        ButtonType choice = prompt.showAndWait().orElse(null);
+        if (choice == discard) {
             deleteDraft();
             return;
         }
+        if (choice != restore) return;
         restoringDraft = true;
         try {
             String revision = values.getProperty("expectedRevision", "");

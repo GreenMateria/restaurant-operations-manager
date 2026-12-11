@@ -44,6 +44,7 @@ import javafx.scene.control.TabPane;
 import javafx.scene.control.TableCell;
 import javafx.scene.control.TableColumn;
 import javafx.scene.control.TableView;
+import javafx.scene.control.TextArea;
 import javafx.scene.control.cell.PropertyValueFactory;
 import javafx.scene.control.cell.TextFieldTableCell;
 import javafx.scene.layout.BorderPane;
@@ -57,7 +58,9 @@ import javafx.stage.FileChooser;
 import javafx.util.StringConverter;
 
 import java.io.File;
+import java.time.DayOfWeek;
 import java.time.LocalDate;
+import java.time.temporal.TemporalAdjusters;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -103,7 +106,7 @@ public class WeeklyProductionView extends BorderPane {
         );
 
         weekStartDatePicker.setPromptText("Week start date");
-        weekStartDatePicker.setValue(LocalDate.now());
+        weekStartDatePicker.setValue(LocalDate.now().with(TemporalAdjusters.previousOrSame(DayOfWeek.MONDAY)));
 
         parMultiplierSpinner.setEditable(true);
         parMultiplierSpinner.setPrefWidth(100);
@@ -385,6 +388,13 @@ public class WeeklyProductionView extends BorderPane {
             return;
         }
 
+        boolean newPos = NewPosWeekdayReportDetector.matches(file);
+        if (newPos && weekStartDate.getDayOfWeek() != DayOfWeek.MONDAY) {
+            showAlert(Alert.AlertType.WARNING, "Choose a Monday",
+                    "Select the Monday that starts the production week. The imported quantities will be matched by weekday.");
+            return;
+        }
+
         double parMultiplier = getCommittedParMultiplier();
         boolean includeAllProductionItems = includeAllProductionItemsCheckBox.isSelected();
         setDisable(true);
@@ -393,7 +403,6 @@ public class WeeklyProductionView extends BorderPane {
         Task<ProductionImportResult> task = new Task<>() {
             @Override
             protected ProductionImportResult call() {
-                boolean newPos = NewPosWeekdayReportDetector.matches(file);
                 LocalDate saveDate = weekStartDate;
                 ProductionReportSummary productionSummary;
                 if (newPos) {
@@ -410,16 +419,18 @@ public class WeeklyProductionView extends BorderPane {
                             .map(row -> row.name() + " (" + row.status() + ")")
                             .toList();
                     if (!invalidMappedItems.isEmpty()) {
-                        throw new IllegalArgumentException("Mapped items have conflicting or mismatched totals: "
-                                + String.join(", ", invalidMappedItems)
-                                + ". No week was changed.");
+                        System.err.println("Mapped usage items requiring review (" + invalidMappedItems.size()
+                                + "): " + String.join(", ", invalidMappedItems));
+                        throw new IllegalArgumentException(invalidMappedItems.size()
+                                + " mapped items have mismatched daily and Week to Date totals. "
+                                + "Examples: " + String.join(", ", invalidMappedItems.stream().limit(8).toList())
+                                + ". See the dev console for the full list. No week was changed.");
                     }
                     productionSummary = new NewPosProductionDryRunService().generate(preview, catalog);
                     if (productionSummary.getLines().isEmpty()) {
                         throw new IllegalArgumentException("No mapped, active new POS items produced a prep quantity. "
                                 + "Assign production profiles in the New POS Catalog before importing; no week was changed.");
                     }
-                    saveDate = preview.startDate();
                 } else {
                     ImportedUsageReportSummary usageSummary = usageReportImportService.importUsageReport(file);
                     productionSummary = productionReportService.generateReport(usageSummary);
@@ -465,11 +476,10 @@ public class WeeklyProductionView extends BorderPane {
 
         task.setOnFailed(event -> {
             setDisable(false);
-            showAlert(
-                    Alert.AlertType.ERROR,
-                    "Import Failed",
-                    task.getException().getMessage()
-            );
+            Throwable error = task.getException();
+            System.err.println("Weekly Production usage report import failed: " + file.getAbsolutePath());
+            error.printStackTrace(System.err);
+            showImportError(error);
         });
 
         Thread thread = new Thread(task, "weekly-production-import");
@@ -1105,6 +1115,21 @@ public class WeeklyProductionView extends BorderPane {
         alert.setTitle(title);
         alert.setHeaderText(null);
         alert.setContentText(message);
+        alert.showAndWait();
+    }
+
+    private void showImportError(Throwable error) {
+        Alert alert = new Alert(Alert.AlertType.ERROR);
+        alert.setTitle("Import Failed");
+        alert.setHeaderText("Could not import the usage report");
+
+        TextArea details = new TextArea(error.getMessage() == null ? error.toString() : error.getMessage());
+        details.setEditable(false);
+        details.setWrapText(true);
+        details.setPrefWidth(WindowSizing.width(700) - 80);
+        details.setPrefHeight(Math.min(240, WindowSizing.height(400) - 160));
+        alert.getDialogPane().setContent(details);
+        alert.getDialogPane().setPrefWidth(WindowSizing.width(700));
         alert.showAndWait();
     }
 

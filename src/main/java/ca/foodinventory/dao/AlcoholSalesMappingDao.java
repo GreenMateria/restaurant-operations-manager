@@ -166,26 +166,28 @@ public class AlcoholSalesMappingDao {
                     ? """
                     CREATE TABLE IF NOT EXISTS alcohol_sales_mappings (
                         id SERIAL PRIMARY KEY,
-                        pos_sku TEXT NOT NULL UNIQUE,
+                        pos_sku TEXT NOT NULL,
                         pos_item_name TEXT,
                         reporting_category TEXT NOT NULL,
                         product_id INTEGER NOT NULL REFERENCES products(id),
                         quantity_per_sale DOUBLE PRECISION NOT NULL DEFAULT 0,
                         unit TEXT NOT NULL,
-                        active INTEGER NOT NULL DEFAULT 1
+                        active INTEGER NOT NULL DEFAULT 1,
+                        UNIQUE(pos_sku, product_id)
                     )
                     """
                     : """
                     CREATE TABLE IF NOT EXISTS alcohol_sales_mappings (
                         id INTEGER PRIMARY KEY AUTOINCREMENT,
-                        pos_sku TEXT NOT NULL UNIQUE,
+                        pos_sku TEXT NOT NULL,
                         pos_item_name TEXT,
                         reporting_category TEXT NOT NULL,
                         product_id INTEGER NOT NULL,
                         quantity_per_sale REAL NOT NULL DEFAULT 0,
                         unit TEXT NOT NULL,
                         active INTEGER NOT NULL DEFAULT 1,
-                        FOREIGN KEY(product_id) REFERENCES products(id)
+                        FOREIGN KEY(product_id) REFERENCES products(id),
+                        UNIQUE(pos_sku, product_id)
                     )
                     """;
 

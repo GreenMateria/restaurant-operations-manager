@@ -70,7 +70,7 @@
                                                                                                       "IpProtocol":  "tcp",
                                                                                                       "ToPort":  5432,
                                                                                                       "FromPort":  5432,
-                                                                                                      "CidrIp":  "72.38.209.198/32"
+                                                                                                      "CidrIp":  "72.38.209.236/32"
                                                                                                   },
                                                                                                   {
                                                                                                       "IpProtocol":  "tcp",

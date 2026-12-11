@@ -8,6 +8,7 @@ import javafx.concurrent.Task;
 import javafx.geometry.Insets;
 import javafx.geometry.Pos;
 import javafx.scene.Node;
+import javafx.scene.Scene;
 import javafx.scene.control.Button;
 import javafx.scene.control.Label;
 import javafx.scene.image.Image;
@@ -20,6 +21,7 @@ import javafx.scene.layout.Region;
 import javafx.scene.layout.TilePane;
 import javafx.scene.layout.VBox;
 import javafx.scene.shape.Circle;
+import javafx.stage.Stage;
 import ca.foodinventory.dao.SettingsDao;
 import javafx.scene.control.*;
 
@@ -430,8 +432,8 @@ public class MainView {
 
                 createDashboardCard(
                         "Sales Mappings",
-                        "Map POS sales items to inventory usage for variance reporting.",
-                        () -> showView(new AlcoholSalesMappingsView())
+                        "Choose MICROS or SYMPHONY to map sold items to alcohol inventory.",
+                        this::showAlcoholSalesMappingsMenu
                 ),
 
                 createDashboardCard(
@@ -479,6 +481,22 @@ public class MainView {
         );
     }
 
+    private void showAlcoholSalesMappingsMenu() {
+        showSectionMenu(
+                "Alcohol Sales Mappings",
+                createDashboardCard(
+                        "MICROS (PLU numbers)",
+                        "Map numbered MICROS sales items to the alcohol products they use.",
+                        () -> showView(new AlcoholSalesMappingsView(false))
+                ),
+                createDashboardCard(
+                        "SYMPHONY (item names)",
+                        "Map SYMPHONY item names to the alcohol products they use.",
+                        () -> showView(new AlcoholSalesMappingsView(true))
+                )
+        );
+    }
+
     private void showPosCatalogMenu() {
         showSectionMenu(
                 "POS Catalog / PLUs",
@@ -489,8 +507,8 @@ public class MainView {
                 ),
                 createDashboardCard(
                         "SYMPHONY",
-                        "POS item names, production profiles, and alcohol-product mappings.",
-                        () -> new NewPosCatalogDialog().showAndWait()
+                        "POS item names, report discovery, and production-profile assignments.",
+                        () -> showView(new NewPosCatalogView())
                 )
         );
     }
@@ -538,10 +556,31 @@ public class MainView {
         );
     }
 
+    private void openScheduleGenerator() {
+        Stage stage = new Stage();
+        if (root.getScene() != null) stage.initOwner(root.getScene().getWindow());
+        stage.setTitle("Schedule Generator — Draft");
+        Scene scene = WindowSizing.scene(new ScheduleGeneratorDraftView(), 1320, 820, stage.getOwner());
+        var stylesheet = getClass().getResource("/style.css");
+        if (stylesheet != null) scene.getStylesheets().add(stylesheet.toExternalForm());
+        stage.setScene(scene);
+        WindowSizing.fitAndCenter(stage, 1320, 820);
+        stage.show();
+    }
+
     private void showLabourMenu() {
 
         showSectionMenu(
                 "Labour Management",
+
+                // Restore this card when the Schedule Generator is ready for managers.
+                /*
+                createDashboardCard(
+                        "Schedule Generator — Draft",
+                        "Preview weekly demand, staffing blocks, and labour budgets from two POS reports.",
+                        this::openScheduleGenerator
+                ),
+                */
 
                 createDashboardCard(
                         "Labour Hours",
@@ -644,6 +683,7 @@ public class MainView {
             case "Labour Management" -> "Track hours, labour cost, tip pool allocation, and payout breakdowns.";
             case "Reporting" -> "Review invoices, import sales, and produce cost-control reporting.";
             case "POS Catalog / PLUs" -> "Choose the POS system whose catalog you want to maintain.";
+            case "Alcohol Sales Mappings" -> "Choose the POS system used by the sales report you want to map.";
             default -> "Choose a workflow to continue.";
         };
     }

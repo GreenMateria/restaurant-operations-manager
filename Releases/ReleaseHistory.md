@@ -329,3 +329,8 @@ Date: 2026-10-26 14:28
 Date: 2026-11-15 19:31
 
 - Fixed Pricing Alerts, Fixed Inventory Template editors. Seperated legacy pos subsystems from new subsystems. Removed duplicated POS catalogs. Upgraded Alcohol Mappings, Food Mappings.Added Active/Inactive filter for employees in Labour Management. Fixed API crash when parsing Symphony files. Fixed API crashes when importing supplier invoices. Updated weekly producton to work on non- linear weeks. 
+
+## v5.1.0
+Date: 2026-12-11 11:07
+
+- Transtion to Symphony POS. Added ground code for scheduling.

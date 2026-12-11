@@ -266,7 +266,7 @@ public class LabourApiClient {
     private List<LabourEmployee> parseEmployees(String json) {
         List<LabourEmployee> employees = new ArrayList<>();
         for (Map<String, Object> object : parseArray(json)) {
-            employees.add(new LabourEmployee(
+            LabourEmployee employee = new LabourEmployee(
                     intValue(object.get("id")),
                     stringValue(object.get("name")),
                     intValue(object.get("positionId")),
@@ -277,7 +277,19 @@ public class LabourApiClient {
                     booleanValue(object.get("tipPoolEligible")),
                     booleanValue(object.get("uniformDeductionApplicable")),
                     booleanValue(object.get("active"))
-            ));
+            );
+            employee.setWeeklyAvailability(stringValue(object.get("weeklyAvailability")) == null
+                    ? "???????" : stringValue(object.get("weeklyAvailability")));
+            employee.setEveningStart(stringValue(object.get("eveningStart")) == null
+                    ? "16:00" : stringValue(object.get("eveningStart")));
+            employee.setCanOpen(booleanValue(object.get("canOpen")));
+            employee.setCanClose(booleanValue(object.get("canClose")));
+            Object secondaryPositionId = object.get("secondaryPositionId");
+            employee.setSecondaryPositionId(secondaryPositionId == null ? null : intValue(secondaryPositionId));
+            employee.setSecondaryPositionName(stringValue(object.get("secondaryPositionName")));
+            employee.setSplitShiftEligible(booleanValue(object.get("splitShiftEligible")));
+            employee.setPizzaSaladEligible(booleanValue(object.get("pizzaSaladEligible")));
+            employees.add(employee);
         }
         return employees;
     }
@@ -406,6 +418,14 @@ public class LabourApiClient {
                 + "\"tipPoolEligible\":" + employee.isTipPoolEligible() + ","
                 + "\"uniformDeductionApplicable\":"
                 + employee.isUniformDeductionApplicable() + ","
+                + "\"weeklyAvailability\":" + jsonString(employee.getWeeklyAvailability()) + ","
+                + "\"eveningStart\":" + jsonString(employee.getEveningStart()) + ","
+                + "\"canOpen\":" + employee.isCanOpen() + ","
+                + "\"canClose\":" + employee.isCanClose() + ","
+                + "\"secondaryPositionId\":" + (employee.getSecondaryPositionId() == null
+                ? "null" : employee.getSecondaryPositionId()) + ","
+                + "\"splitShiftEligible\":" + employee.isSplitShiftEligible() + ","
+                + "\"pizzaSaladEligible\":" + employee.isPizzaSaladEligible() + ","
                 + "\"active\":" + employee.isActive()
                 + "}";
     }

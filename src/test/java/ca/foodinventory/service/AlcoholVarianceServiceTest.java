@@ -25,20 +25,27 @@ class AlcoholVarianceServiceTest {
     Path tempDir;
 
     @Test
-    void newPosAlcoholNameUsesWeekdayReportWithoutAProductionProfile() throws Exception {
+    void newPosMixedDrinkUsesEveryIngredientWithoutDuplicatingSales() throws Exception {
         TestDatabaseSupport.useTempSqliteDatabase(tempDir.resolve("new-pos-alcohol.db"));
         int template = TestDatabaseSupport.insertTemplate("Alcohol Count", "ALCOHOL");
         int opening = TestDatabaseSupport.insertCount(template, "2026-11-01", "2026-10-26", "2026-11-01");
         int closing = TestDatabaseSupport.insertCount(template, "2026-11-08", "2026-11-02", "2026-11-08");
-        int product = TestDatabaseSupport.insertProduct("BEER1", "Beer Bottle", "BEER", "EACH",
-                1, "1 bottle", new BigDecimal("5.00"));
-        TestDatabaseSupport.insertTemplateLine(template, product, "BEER", 1, null);
-        TestDatabaseSupport.insertCountLine(opening, product, 10);
-        TestDatabaseSupport.insertCountLine(closing, product, 9);
-        new NewPosMenuItemDao().addDiscoveredNames(List.of("Beer Bottle Sale"));
+        int wine = TestDatabaseSupport.insertProduct("WINE1", "House Wine", "WINE", "EACH",
+                1, "1 bottle", new BigDecimal("20.00"));
+        int liquor = TestDatabaseSupport.insertProduct("LIQUOR1", "House Liquor", "LIQUOR", "EACH",
+                1, "1 bottle", new BigDecimal("30.00"));
+        for (int product : new int[]{wine, liquor}) {
+            TestDatabaseSupport.insertTemplateLine(template, product, product == wine ? "WINE" : "LIQUOR", product, null);
+            TestDatabaseSupport.insertCountLine(opening, product, 10);
+            TestDatabaseSupport.insertCountLine(closing, product, 9);
+        }
+        new NewPosMenuItemDao().addDiscoveredNames(List.of("Mixed Wine Cocktail"));
         new AlcoholSalesMappingDao().save(new AlcoholSalesMapping(0,
-                NewPosAlcoholKey.of("Beer Bottle Sale"), "Beer Bottle Sale", "BEER", product,
-                "BEER1", "Beer Bottle", 1, "EACH", true));
+                NewPosAlcoholKey.of("Mixed Wine Cocktail"), "Mixed Wine Cocktail", "WINE", wine,
+                "WINE1", "House Wine", 1, "EACH", true));
+        new AlcoholSalesMappingDao().save(new AlcoholSalesMapping(0,
+                NewPosAlcoholKey.of("Mixed Wine Cocktail"), "Mixed Wine Cocktail", "LIQUOR", liquor,
+                "LIQUOR1", "House Liquor", 2, "EACH", true));
         Path report = tempDir.resolve("new-pos-usage.xlsx");
         try (var workbook = new XSSFWorkbook(); var output = Files.newOutputStream(report)) {
             var sheet = workbook.createSheet("Usage");
@@ -48,12 +55,12 @@ class AlcoholVarianceServiceTest {
             for (int column = 0; column < headings.length; column++)
                 header.createCell(column).setCellValue(headings[column]);
             var item = sheet.createRow(1);
-            item.createCell(0).setCellValue("Beer Bottle Sale");
+            item.createCell(0).setCellValue("Mixed Wine Cocktail");
             item.createCell(1).setCellValue(2);
             item.createCell(8).setCellValue(2);
             sheet.createRow(2).createCell(0).setCellValue("Dinner");
             var repeat = sheet.createRow(3);
-            repeat.createCell(0).setCellValue("Beer Bottle Sale");
+            repeat.createCell(0).setCellValue("Mixed Wine Cocktail");
             repeat.createCell(1).setCellValue(2);
             repeat.createCell(8).setCellValue(2);
             sheet.createRow(4).createCell(0).setCellValue("Dinner");
@@ -66,12 +73,54 @@ class AlcoholVarianceServiceTest {
             workbook.write(output);
         }
         assertTrue(NewPosWeekdayReportDetector.matches(report.toFile()));
-        assertEquals(2.0, new NewPosUsagePreviewService().preview(report.toFile(),
+        assertEquals(4.0, new NewPosUsagePreviewService().preview(report.toFile(),
                 new NewPosMenuItemDao().findAll()).rows().getFirst().weekToDate());
-        var result = new AlcoholVarianceService().generate(opening, closing, "BEER", report.toFile());
-        assertEquals(1, result.rows().size());
-        assertEquals(2.0, result.rows().getFirst().getSoldUsage());
-        assertEquals(-1.0, result.rows().getFirst().getVariance());
+        var service = new AlcoholVarianceService();
+        var result = service.generate(opening, closing, "All Alcohol", report.toFile());
+        assertEquals(2, result.rows().size());
+        assertEquals(4.0, result.rows().stream().filter(row -> row.getCategory().equals("WINE"))
+                .findFirst().orElseThrow().getSoldUsage());
+        assertEquals(8.0, result.rows().stream().filter(row -> row.getCategory().equals("LIQUOR"))
+                .findFirst().orElseThrow().getSoldUsage());
+        assertEquals(1, service.generate(opening, closing, "WINE", report.toFile()).rows().size());
+        assertEquals(1, service.generate(opening, closing, "LIQUOR", report.toFile()).rows().size());
+    }
+
+    @Test
+    void microsPluUsesWineAndLiquorIngredientsFromOneSaleQuantity() throws Exception {
+        TestDatabaseSupport.useTempSqliteDatabase(tempDir.resolve("micros-mixed-drink.db"));
+        int template = TestDatabaseSupport.insertTemplate("Alcohol Count", "ALCOHOL");
+        int opening = TestDatabaseSupport.insertCount(template, "2026-10-25", "2026-10-19", "2026-10-25");
+        int closing = TestDatabaseSupport.insertCount(template, "2026-11-01", "2026-10-26", "2026-11-01");
+        int wine = TestDatabaseSupport.insertProduct("MWINE", "Mixed Drink Wine", "WINE", "EACH",
+                1, "1 bottle", new BigDecimal("20.00"));
+        int liquor = TestDatabaseSupport.insertProduct("MLIQUOR", "Mixed Drink Liquor", "LIQUOR", "EACH",
+                1, "1 bottle", new BigDecimal("30.00"));
+        for (int product : new int[]{wine, liquor}) {
+            TestDatabaseSupport.insertTemplateLine(template, product, product == wine ? "WINE" : "LIQUOR", product, null);
+            TestDatabaseSupport.insertCountLine(opening, product, 10);
+            TestDatabaseSupport.insertCountLine(closing, product, 9);
+        }
+        var mappings = new AlcoholSalesMappingDao();
+        mappings.save(new AlcoholSalesMapping(0, "6530063", "Mixed Wine Cocktail", "WINE", wine,
+                "MWINE", "Mixed Drink Wine", 1, "EACH", true));
+        mappings.save(new AlcoholSalesMapping(0, "6530063", "Mixed Wine Cocktail", "LIQUOR", liquor,
+                "MLIQUOR", "Mixed Drink Liquor", 2, "EACH", true));
+        Path report = tempDir.resolve("micros-usage.xlsx");
+        try (var workbook = new XSSFWorkbook(); var output = Files.newOutputStream(report)) {
+            var row = workbook.createSheet("Sales Mix").createRow(0);
+            row.createCell(0).setCellValue("Mixed Wine Cocktail");
+            row.createCell(1).setCellValue(6530063);
+            row.createCell(17).setCellValue(3);
+            workbook.write(output);
+        }
+        var service = new AlcoholVarianceService();
+        var result = service.generate(opening, closing, "All Alcohol", report.toFile());
+        assertEquals(2, result.rows().size());
+        assertEquals(3.0, result.rows().stream().filter(row -> row.getCategory().equals("WINE"))
+                .findFirst().orElseThrow().getSoldUsage());
+        assertEquals(6.0, result.rows().stream().filter(row -> row.getCategory().equals("LIQUOR"))
+                .findFirst().orElseThrow().getSoldUsage());
     }
 
     @Test

@@ -8,293 +8,197 @@ import ca.foodinventory.model.NewPosMenuItem;
 import ca.foodinventory.service.AlcoholSalesMappingApiClient;
 import ca.foodinventory.service.NewPosAlcoholKey;
 import ca.foodinventory.service.ProductionApiClient;
-import javafx.application.Platform;
 import javafx.collections.FXCollections;
 import javafx.collections.transformation.FilteredList;
 import javafx.concurrent.Task;
 import javafx.scene.control.*;
-import javafx.scene.control.cell.PropertyValueFactory;
 import javafx.scene.input.MouseButton;
 import javafx.scene.layout.HBox;
+import javafx.util.StringConverter;
 
-import java.util.Optional;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
 
-public class AlcoholSalesMappingsView extends ProductionModuleView<AlcoholSalesMapping> {
+public class AlcoholSalesMappingsView extends ProductionModuleView<AlcoholSalesMappingsView.Beverage> {
+    record Beverage(String posSku, String name, List<AlcoholSalesMapping> ingredients) {
+        String summary() {
+            long active = ingredients.stream().filter(AlcoholSalesMapping::isActive).count();
+            return active + " active / " + ingredients.size() + " total";
+        }
+    }
 
     private final AlcoholSalesMappingDao dao = new AlcoholSalesMappingDao();
-    private final AlcoholSalesMappingApiClient apiClient = new AlcoholSalesMappingApiClient();
-    private FilteredList<AlcoholSalesMapping> filteredMappings;
+    private final AlcoholSalesMappingApiClient api = new AlcoholSalesMappingApiClient();
+    private final boolean symphony;
+    private FilteredList<Beverage> filteredBeverages;
 
-    public AlcoholSalesMappingsView() {
-        super(
-                "Alcohol Sales Mappings",
-                "Connect POS alcohol items to inventory products for variance reporting."
-        );
-
+    public AlcoholSalesMappingsView(boolean symphony) {
+        super(symphony ? "SYMPHONY Alcohol Sales Mappings" : "MICROS Alcohol Sales Mappings",
+                "Open a sold beverage to review every inventory ingredient used by one sale.");
+        this.symphony = symphony;
         setupTable();
         installToolbar();
-        loadMappings();
         searchField.textProperty().addListener((obs, oldValue, newValue) -> applySearch());
+        loadMappings();
     }
 
     @Override
     protected HBox buildToolbar() {
-        Button addButton = createPrimaryButton("Add", this::addMapping);
-        Button editButton = createPrimaryButton("Edit", this::editSelectedMapping);
-        Button deactivateButton = createPrimaryButton("Deactivate", this::deactivateSelectedMapping);
-
-        return new HBox(10, addButton, editButton, deactivateButton);
+        HBox buttons = new HBox(10,
+                createPrimaryButton("Add Beverage", this::addBeverage),
+                createPrimaryButton("Edit Beverage Ingredients", this::editSelected));
+        if (symphony) buttons.getChildren().add(
+                createPrimaryButton("Add Missing Item Name", this::addSymphonyName));
+        return buttons;
     }
 
     private void setupTable() {
-        TableColumn<AlcoholSalesMapping, String> posSkuCol = new TableColumn<>("POS SKU / PLU");
-        posSkuCol.setCellValueFactory(cell -> new javafx.beans.property.SimpleStringProperty(
-                NewPosAlcoholKey.isNewPos(cell.getValue().getPosSku())
-                        ? "New POS" : cell.getValue().getPosSku()));
-
-        TableColumn<AlcoholSalesMapping, String> posNameCol = new TableColumn<>("POS Item");
-        posNameCol.setCellValueFactory(new PropertyValueFactory<>("posItemName"));
-        posNameCol.setPrefWidth(220);
-
-        TableColumn<AlcoholSalesMapping, String> categoryCol = new TableColumn<>("Category");
-        categoryCol.setCellValueFactory(new PropertyValueFactory<>("reportingCategory"));
-
-        TableColumn<AlcoholSalesMapping, String> productCol = new TableColumn<>("Inventory Product");
-        productCol.setCellValueFactory(new PropertyValueFactory<>("productDescription"));
-        productCol.setPrefWidth(260);
-
-        TableColumn<AlcoholSalesMapping, String> skuCol = new TableColumn<>("Product SKU");
-        skuCol.setCellValueFactory(new PropertyValueFactory<>("productSku"));
-
-        TableColumn<AlcoholSalesMapping, Double> quantityCol = new TableColumn<>("Qty Per Sale");
-        quantityCol.setCellValueFactory(new PropertyValueFactory<>("quantityPerSale"));
-
-        TableColumn<AlcoholSalesMapping, String> unitCol = new TableColumn<>("Unit");
-        unitCol.setCellValueFactory(new PropertyValueFactory<>("unit"));
-
-        TableColumn<AlcoholSalesMapping, Boolean> activeCol = new TableColumn<>("Active");
-        activeCol.setCellValueFactory(new PropertyValueFactory<>("active"));
-
-        table.getColumns().setAll(
-                posSkuCol,
-                posNameCol,
-                categoryCol,
-                productCol,
-                skuCol,
-                quantityCol,
-                unitCol,
-                activeCol
-        );
-
-        table.setRowFactory(tv -> {
-            TableRow<AlcoholSalesMapping> row = new TableRow<>();
-
-            row.itemProperty().addListener((obs, oldItem, newItem) -> {
-                if (newItem == null || newItem.isActive()) {
-                    row.setStyle("");
-                } else {
-                    row.setStyle("-fx-opacity: 0.45;");
-                }
-            });
-
+        TableColumn<Beverage, String> plu = new TableColumn<>("MICROS PLU");
+        plu.setCellValueFactory(cell -> new javafx.beans.property.SimpleStringProperty(cell.getValue().posSku()));
+        TableColumn<Beverage, String> name = new TableColumn<>("Sold Beverage");
+        name.setCellValueFactory(cell -> new javafx.beans.property.SimpleStringProperty(cell.getValue().name()));
+        TableColumn<Beverage, String> count = new TableColumn<>("Ingredients");
+        count.setCellValueFactory(cell -> new javafx.beans.property.SimpleStringProperty(cell.getValue().summary()));
+        table.getColumns().setAll(plu, name, count);
+        if (symphony) table.getColumns().remove(plu);
+        table.setRowFactory(view -> {
+            TableRow<Beverage> row = new TableRow<>();
             row.setOnMouseClicked(event -> {
-                if (!row.isEmpty()
-                        && event.getButton() == MouseButton.PRIMARY
-                        && event.getClickCount() == 2) {
-                    editMapping(row.getItem());
-                }
+                if (!row.isEmpty() && event.getButton() == MouseButton.PRIMARY && event.getClickCount() == 2)
+                    openBeverage(row.getItem());
             });
-
             return row;
         });
     }
 
     private void loadMappings() {
-        if (DatabaseManager.isApiDatabase()) {
-            loadMappingsFromApi();
+        if (!DatabaseManager.isApiDatabase()) {
+            showMappings(dao.findAll());
             return;
         }
-
-        filteredMappings = new FilteredList<>(
-                FXCollections.observableArrayList(dao.findAll()),
-                mapping -> true
-        );
-
-        table.setItems(filteredMappings);
-        applySearch();
-    }
-
-    private void loadMappingsFromApi() {
-        table.setPlaceholder(new Label("Loading alcohol sales mappings..."));
-
-        Task<java.util.List<AlcoholSalesMapping>> task = new Task<>() {
-            @Override
-            protected java.util.List<AlcoholSalesMapping> call() {
-                return apiClient.findAll();
-            }
+        table.setPlaceholder(new Label("Loading alcohol beverages..."));
+        Task<List<AlcoholSalesMapping>> task = new Task<>() {
+            @Override protected List<AlcoholSalesMapping> call() { return api.findAll(); }
         };
-
-        task.setOnSucceeded(event -> {
-            filteredMappings = new FilteredList<>(
-                    FXCollections.observableArrayList(task.getValue()),
-                    mapping -> true
-            );
-            table.setItems(filteredMappings);
-            applySearch();
-        });
-
-        task.setOnFailed(event -> {
-            Throwable exception = task.getException();
-            if (exception != null) {
-                exception.printStackTrace();
-            }
-
-            filteredMappings = new FilteredList<>(
-                    FXCollections.observableArrayList(),
-                    mapping -> true
-            );
-            table.setItems(filteredMappings);
-            showAlert(
-                    Alert.AlertType.ERROR,
-                    "Alcohol Sales Mappings API Failed",
-                    "Alcohol sales mappings could not be loaded from the API."
-                            + formatFailureDetails(exception)
-            );
-        });
-
-        Thread thread = new Thread(task, "alcohol-sales-mappings-api-load");
+        task.setOnSucceeded(event -> showMappings(task.getValue()));
+        task.setOnFailed(event -> new Alert(Alert.AlertType.ERROR,
+                "Could not load alcohol mappings: " + task.getException().getMessage()).showAndWait());
+        Thread thread = new Thread(task, "alcohol-beverage-mappings-load");
         thread.setDaemon(true);
         thread.start();
     }
 
+    private void showMappings(List<AlcoholSalesMapping> mappings) {
+        Map<String, List<AlcoholSalesMapping>> groups = new LinkedHashMap<>();
+        for (AlcoholSalesMapping mapping : mappings) {
+            if (NewPosAlcoholKey.isNewPos(mapping.getPosSku()) != symphony) continue;
+            groups.computeIfAbsent(mapping.getPosSku(), key -> new java.util.ArrayList<>()).add(mapping);
+        }
+        List<Beverage> beverages = groups.entrySet().stream().map(entry -> {
+            AlcoholSalesMapping first = entry.getValue().getFirst();
+            String name = first.getPosItemName() == null || first.getPosItemName().isBlank()
+                    ? first.getPosSku() : first.getPosItemName();
+            return new Beverage(entry.getKey(), name, List.copyOf(entry.getValue()));
+        }).toList();
+        filteredBeverages = new FilteredList<>(FXCollections.observableArrayList(beverages));
+        table.setItems(filteredBeverages);
+        applySearch();
+    }
+
     private void applySearch() {
-        if (filteredMappings == null) {
-            return;
-        }
-
+        if (filteredBeverages == null) return;
         String search = searchField.getText();
-        filteredMappings.setPredicate(mapping -> {
-            if (search == null || search.isBlank()) {
-                return true;
-            }
-
-            return containsIgnoreCase(mapping.getPosSku(), search)
-                    || containsIgnoreCase(mapping.getPosItemName(), search)
-                    || containsIgnoreCase(mapping.getReportingCategory(), search)
-                    || containsIgnoreCase(mapping.getProductSku(), search)
-                    || containsIgnoreCase(mapping.getProductDescription(), search)
-                    || containsIgnoreCase(mapping.getUnit(), search);
-        });
+        filteredBeverages.setPredicate(beverage -> search == null || search.isBlank()
+                || containsIgnoreCase(beverage.name(), search)
+                || containsIgnoreCase(beverage.posSku(), search)
+                || beverage.ingredients().stream().anyMatch(ingredient ->
+                        containsIgnoreCase(ingredient.getProductDescription(), search)
+                                || containsIgnoreCase(ingredient.getProductSku(), search)));
     }
 
-    private void addMapping() {
-        AlcoholSalesMappingDialog dialog = new AlcoholSalesMappingDialog(null);
-        Optional<AlcoholSalesMapping> result = dialog.showAndWait();
-
-        result.ifPresent(mapping -> {
-            saveMapping(mapping);
-            loadMappings();
-        });
-    }
-
-    private void editSelectedMapping() {
-        AlcoholSalesMapping selected = table.getSelectionModel().getSelectedItem();
-
+    private void editSelected() {
+        Beverage selected = table.getSelectionModel().getSelectedItem();
         if (selected == null) {
-            showAlert(Alert.AlertType.WARNING, "No Selection", "Please select an alcohol sales mapping.");
+            new Alert(Alert.AlertType.WARNING, "Select a sold beverage first.").showAndWait();
             return;
         }
-
-        editMapping(selected);
+        openBeverage(selected);
     }
 
-    private void editMapping(AlcoholSalesMapping mapping) {
-        NewPosMenuItem newPosItem = null;
-        if (NewPosAlcoholKey.isNewPos(mapping.getPosSku())) {
-            var catalog = DatabaseManager.isApiDatabase()
-                    ? new ProductionApiClient().findNewPosMenuItems() : new NewPosMenuItemDao().findAll();
-            newPosItem = catalog.stream()
-                    .filter(item -> NewPosAlcoholKey.of(item.name()).equals(mapping.getPosSku()))
+    private void openBeverage(Beverage beverage) {
+        try {
+            NewPosMenuItem item = symphony ? catalogItems().stream()
+                    .filter(candidate -> NewPosAlcoholKey.of(candidate.name()).equals(beverage.posSku()))
+                    .findFirst().orElse(null) : null;
+            new AlcoholBeverageIngredientsDialog(beverage.ingredients().getFirst(),
+                    beverage.ingredients(), item).showAndWait();
+            loadMappings();
+        } catch (RuntimeException error) {
+            new Alert(Alert.AlertType.ERROR, error.getMessage()).showAndWait();
+        }
+    }
+
+    private void addBeverage() {
+        if (!symphony) {
+            new AlcoholSalesMappingDialog(null).showAndWait().ifPresent(this::save);
+            return;
+        }
+        try {
+            List<NewPosMenuItem> items = catalogItems().stream().filter(NewPosMenuItem::active).toList();
+            if (items.isEmpty()) {
+                new Alert(Alert.AlertType.INFORMATION, "Add names in Administration > POS Catalog / PLUs > SYMPHONY first.").showAndWait();
+                return;
+            }
+            ComboBox<NewPosMenuItem> choice = new ComboBox<>();
+            choice.setPrefWidth(440);
+            SearchableComboBoxSupport.makeSearchable(choice, items, new StringConverter<>() {
+                @Override public String toString(NewPosMenuItem item) { return item == null ? "" : item.name(); }
+                @Override public NewPosMenuItem fromString(String value) { return null; }
+            });
+            Dialog<ButtonType> picker = new Dialog<>();
+            picker.setTitle("Choose SYMPHONY Beverage");
+            picker.setHeaderText("Choose the sold item to map.");
+            picker.getDialogPane().getButtonTypes().addAll(ButtonType.OK, ButtonType.CANCEL);
+            picker.getDialogPane().setContent(choice);
+            if (picker.showAndWait().orElse(ButtonType.CANCEL) != ButtonType.OK || choice.getValue() == null) return;
+            Beverage existing = filteredBeverages == null ? null : filteredBeverages.getSource().stream()
+                    .filter(beverage -> NewPosAlcoholKey.of(choice.getValue().name()).equals(beverage.posSku()))
                     .findFirst().orElse(null);
+            if (existing != null) openBeverage(existing);
+            else new AlcoholSalesMappingDialog(null, choice.getValue()).showAndWait().ifPresent(this::save);
+        } catch (RuntimeException error) {
+            new Alert(Alert.AlertType.ERROR, error.getMessage()).showAndWait();
         }
-        AlcoholSalesMappingDialog dialog = new AlcoholSalesMappingDialog(mapping, newPosItem);
-        Optional<AlcoholSalesMapping> result = dialog.showAndWait();
-
-        result.ifPresent(updated -> {
-            saveMapping(updated);
-            loadMappings();
-        });
     }
 
-    private void deactivateSelectedMapping() {
-        AlcoholSalesMapping selected = table.getSelectionModel().getSelectedItem();
-
-        if (selected == null) {
-            showAlert(Alert.AlertType.WARNING, "No Selection", "Please select an alcohol sales mapping.");
-            return;
-        }
-
-        Alert confirm = new Alert(Alert.AlertType.CONFIRMATION);
-        confirm.setTitle("Deactivate Alcohol Sales Mapping");
-        confirm.setHeaderText(null);
-        confirm.setContentText("Deactivate mapping for "
-                + (NewPosAlcoholKey.isNewPos(selected.getPosSku())
-                ? selected.getPosItemName() : selected.getPosSku()) + "?");
-
-        confirm.showAndWait().ifPresent(button -> {
-            if (button == ButtonType.OK) {
-                deactivateMapping(selected.getId());
-                loadMappings();
+    private void addSymphonyName() {
+        TextInputDialog input = new TextInputDialog();
+        input.setTitle("Add SYMPHONY Item Name");
+        input.setHeaderText("Enter the exact sold item name shown in the POS report.");
+        input.showAndWait().map(String::trim).filter(name -> !name.isEmpty()).ifPresent(name -> {
+            try {
+                if (DatabaseManager.isApiDatabase()) new ProductionApiClient().addNewPosNames(List.of(name));
+                else new NewPosMenuItemDao().addDiscoveredNames(List.of(name));
+                addBeverage();
+            } catch (RuntimeException error) {
+                new Alert(Alert.AlertType.ERROR, error.getMessage()).showAndWait();
             }
         });
     }
 
-    private void saveMapping(AlcoholSalesMapping mapping) {
-        if (DatabaseManager.isApiDatabase()) {
-            apiClient.save(mapping);
-            return;
-        }
-
-        dao.save(mapping);
+    private List<NewPosMenuItem> catalogItems() {
+        return DatabaseManager.isApiDatabase() ? new ProductionApiClient().findNewPosMenuItems()
+                : new NewPosMenuItemDao().findAll();
     }
 
-    private void deactivateMapping(int id) {
-        if (DatabaseManager.isApiDatabase()) {
-            apiClient.deactivate(id);
-            return;
-        }
-
-        dao.deactivate(id);
-    }
-
-    private String formatFailureDetails(Throwable exception) {
-        if (exception == null) {
-            return "";
-        }
-
-        Throwable rootCause = exception;
-        while (rootCause.getCause() != null) {
-            rootCause = rootCause.getCause();
-        }
-
-        String message = rootCause.getMessage();
-        if (message == null || message.isBlank()) {
-            message = exception.getMessage();
-        }
-
-        return message == null || message.isBlank()
-                ? ""
-                : "\n\nDetails: " + message;
-    }
-
-    @Override
-    protected void showAlert(Alert.AlertType type, String title, String message) {
-        Runnable show = () -> super.showAlert(type, title, message);
-
-        if (Platform.isFxApplicationThread()) {
-            show.run();
-        } else {
-            Platform.runLater(show);
+    private void save(AlcoholSalesMapping mapping) {
+        try {
+            if (DatabaseManager.isApiDatabase()) api.save(mapping);
+            else dao.save(mapping);
+            loadMappings();
+        } catch (RuntimeException error) {
+            new Alert(Alert.AlertType.ERROR, error.getMessage()).showAndWait();
         }
     }
 }

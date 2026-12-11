@@ -6,7 +6,7 @@ import java.util.List;
 
 public class DatabaseMigrationRunner {
 
-    private static final int CURRENT_SCHEMA_VERSION = 25;
+    private static final int CURRENT_SCHEMA_VERSION = 28;
 
     public static void runMigrations(Connection conn) throws SQLException {
         createSchemaVersionTable(conn);
@@ -43,7 +43,10 @@ public class DatabaseMigrationRunner {
                 new Migration22(),
                 new Migration23(),
                 new Migration24(),
-                new Migration25()
+                new Migration25(),
+                new Migration26(),
+                new Migration27(),
+                new Migration28()
         );
 
         for (Migration migration : migrations) {
